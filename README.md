@@ -1,0 +1,79 @@
+# G'ijduvon Go
+
+G'ijduvon Go — uchta asosiy Telegram WebApp (mijoz, hamkor, admin) va kuryer panelidan iborat buyurtma yetkazish tizimi. Backend FastAPI, ma'lumotlar bazasi **PostgreSQL** (SQLAlchemy + asyncpg).
+
+| Bot / panel | Kim uchun | Web sahifa |
+|---|---|---|
+| Mijoz | Buyurtma beruvchilar | `/app/user` |
+| Hamkor | Restoran, market, dorixona operatorlari | `/app/partner` |
+| Admin | Administratorlar | `/app/admin` |
+| Kuryer | Yetkazib beruvchilar | `/app/courier` |
+
+## Lokal ishga tushirish
+
+1. Python 3.12 va ishlayotgan PostgreSQL (14+) kerak. Baza yarating: `createdb gijduvon`.
+2. `cp .env.example .env` qilib, Telegram tokenlari, `WEBAPP_URL`, `ADMIN_IDS` va `DATABASE_URL` qiymatlarini kiriting.
+3. `WEBAPP_URL` Telegram WebApp uchun ommaviy **HTTPS** manzil bo'lishi kerak. Lokal sinovda `cloudflared tunnel --url http://localhost:8000` yoki ngrok ishlatish mumkin.
+4. `pip install -r requirements.txt`
+5. `uvicorn app.main:app --host 0.0.0.0 --port 8000`
+
+Ilova ishga tushganda jadvallar yaratiladi, avvalgi versiyalarda qo'shilgan profil/manzil/rasm/kuryer ustunlari uchun takror bajariladigan qo'shimcha migratsiya ishlaydi va botlar tokenlari mavjud bo'lsa ishga tushadi.
+
+## Docker orqali ishga tushirish
+
+1. `.env.example` faylini `.env` ga nusxalang.
+2. `.env` ichidagi `POSTGRES_PASSWORD` qiymatini kuchli, URL-safe (harf/raqam) parolga almashtiring. `DATABASE_URL` Docker Compose tomonidan Postgres manziliga o'rnatiladi.
+3. `docker compose up -d --build`
+
+PostgreSQL tayyor bo'lmaguncha ilova konteyneri ishga tushmaydi. Ma'lumotlar bazasi va yuklangan rasmlar alohida Docker volume'larda saqlanadi.
+
+## SQLite'dan PostgreSQL'ga ko'chirish
+
+Eski `gijduvon.db` dagi ma'lumotlarni ko'chirish uchun (ilovani to'xtatib turing):
+
+```bash
+# Docker: bazani ko'taring, so'ng ko'chiring
+docker compose up -d db
+docker compose run --rm -v "$PWD/gijduvon.db:/srv/gijduvon.db" app \
+  sh -c 'python -m scripts.sqlite_to_postgres --sqlite /srv/gijduvon.db --pg "$DATABASE_URL"'
+# Docker'siz
+python -m scripts.sqlite_to_postgres --sqlite ./gijduvon.db --pg postgresql://gijduvon:PAROL@localhost:5432/gijduvon
+```
+
+Skript jadvallarni yaratadi, ma'lumotni tashqi kalit tartibida ko'chiradi, ID ketma-ketliklarini tiklaydi va qatorlar sonini solishtiradi. Maqsad bazada ma'lumot bo'lsa to'xtaydi; qayta ko'chirish uchun `--wipe` bering. Yuklangan rasmlar (`web/uploads`) bazada emas, shuning uchun ularni alohida nusxalang.
+
+## Zaxira nusxa
+
+```bash
+docker compose exec db pg_dump -U gijduvon gijduvon | gzip > backup_$(date +%F).sql.gz
+gunzip -c backup_2026-01-01.sql.gz | docker compose exec -T db psql -U gijduvon gijduvon   # tiklash
+```
+
+## Birinchi sozlash
+
+1. Admin botga `/id` yuboring va qaytgan Telegram ID'ni `.env` dagi `ADMIN_IDS` ga kiriting. Bir nechta ID vergul bilan ajratiladi.
+2. Admin paneldagi **Hamkorlar** bo'limida hamkor qo'shing; operator ID'sini hamkor botdagi `/id` orqali oling.
+3. Admin paneldagi **Kuryerlar** bo'limida kuryer qo'shing; Telegram ID'sini kuryer botdagi `/id` orqali kiriting.
+4. Hamkor botidan mahsulotlar va menyuni sozlang. Admin panelda tarif zonalarini yarating.
+
+## Buyurtma jarayoni
+
+`NEW → ACCEPTED → PREPARING → READY_FOR_PICKUP → COURIER_ASSIGNED → PICKED_UP → DELIVERED`.
+Qo'shimcha yakuniy holatlar: `REJECTED`, `CANCELLED`, `DELIVERY_FAILED`, `REFUNDED`. Ruxsat etilgan o'tishlar `app/services.py` da belgilanadi va har bir o'zgarish `order_status_history` jadvaliga yoziladi.
+
+## Profil va fayllar
+
+Mijoz profili ism, telefon, manzil va GPS koordinatalarini saqlaydi. Buyurtma paytidagi manzil ham profilning keyingi buyurtmalar uchun standart manzili sifatida yangilanadi. Rasmlar PNG, JPEG yoki WebP formatida, 5 MB gacha qabul qilinadi.
+
+## Xavfsizlik eslatmalari
+
+- Telegram `initData` imzosi har bir API so'rovida tegishli bot tokeni bilan tekshiriladi.
+- Admin panelga faqat `ADMIN_IDS` ro'yxatidagi ID'lar kira oladi.
+- Hamkor faqat o'z buyurtmalari va mahsulotlarini ko'radi; mijozning telefoni va aniq manzili hamkorga uzatilmaydi.
+- Narx backendda qayta hisoblanadi; `Idempotency-Key` takroriy buyurtmalarni kamaytiradi.
+- `DEV_MODE=1` faqat lokal sinov uchun; productionda `0` qoldiring.
+- HTTPS, tokenlar va DB parolini deploymentdan oldin sozlang. Onlayn to'lov, avtomatik kuryer taqsimoti va jonli GPS kuzatuvi bu MVP tarkibiga kirmaydi.
+
+## Mijoz ilovasi dizayni
+
+Mijoz WebApp (`/app/user`) mobil-first dizaynda ishlaydi: hamkorlarning katta rasmli kartalari, qidiruv, tur bo'yicha filtrlar, sevimlilar, kategoriya navigatsiyasi, ikki ustunli mahsulot kartalari va savatga tezkor qo'shish mavjud. Hamkor va mahsulot rasmlari admin/hamkor panelidan yuklanadi; rasm biriktirilmagan bo'lsa, ilova vizual placeholder ko'rsatadi. Reyting va chegirma foizi backend ma'lumotlarida mavjud bo'lmagani sababli mijoz interfeysi ularni soxta qiymat sifatida ko'rsatmaydi.

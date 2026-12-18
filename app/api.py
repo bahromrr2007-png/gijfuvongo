@@ -1,0 +1,738 @@
+import html
+import json
+import re
+from datetime import datetime
+
+from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from . import bots, config as C
+from .db import (AuditLog, Courier, Customer, Order, OrderItem, Partner, Product, Session, StatusHistory, Zone, now)
+from .security import validate_init_data
+from .services import TRANSITIONS, day_start, money, period_orders, series, summarize
+
+router = APIRouter(prefix="/api/v1")
+TOKENS = {"user": C.USER_BOT_TOKEN, "partner": C.PARTNER_BOT_TOKEN, "admin": C.ADMIN_BOT_TOKEN, "courier": C.COURIER_BOT_TOKEN}
+PARTNER_ACTIVE = ("ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "COURIER_ASSIGNED", "PICKED_UP")
+TXT = {
+    "ACCEPTED": "✅ Buyurtmangiz qabul qilindi", "PREPARING": "👨‍🍳 Buyurtmangiz tayyorlanmoqda",
+    "READY_FOR_PICKUP": "📦 Buyurtmangiz tayyor, kuryer kutilmoqda", "COURIER_ASSIGNED": "🛵 Kuryer biriktirildi",
+    "PICKED_UP": "🚚 Kuryer buyurtmani olib yo'lga chiqdi", "DELIVERED": "🎉 Buyurtma yetkazildi. Yoqimli ishtaha!",
+    "REJECTED": "😔 Afsuski, hamkor buyurtmani qabul qila olmadi", "CANCELLED": "🚫 Buyurtma bekor qilindi",
+    "DELIVERY_FAILED": "⚠️ Buyurtmani yetkazib bo'lmadi", "REFUNDED": "💸 To'lov qaytarildi",
+}
+
+
+async def get_session():
+    async with Session() as s:
+        yield s
+
+
+class Ctx:
+    def __init__(self, uid, user, partner=None, courier=None):
+        self.uid, self.user, self.partner, self.courier = uid, user, partner, courier
+
+    @property
+    def name(self):
+        return f"{self.user.get('first_name', '')} {self.user.get('last_name', '')}".strip()
+
+
+def auth(kind: str):
+    async def dep(x_init_data: str = Header(""), x_dev_user: str = Header(""), s: AsyncSession = Depends(get_session)):
+        if C.DEV_MODE and x_dev_user.isdigit():
+            user = {"id": int(x_dev_user), "first_name": "Dev"}
+        else:
+            try:
+                user = validate_init_data(x_init_data, TOKENS[kind])
+            except (ValueError, KeyError):
+                raise HTTPException(401, "auth_failed")
+        uid, partner, courier = user["id"], None, None
+        if kind == "partner":
+            partner = await s.scalar(select(Partner).where(Partner.owner_tg_id == uid, Partner.is_active == True))  # noqa
+            if not partner:
+                raise HTTPException(403, "not_partner")
+        if kind == "courier":
+            courier = await s.scalar(select(Courier).where(Courier.tg_id == uid, Courier.is_active == True))  # noqa
+            if not courier:
+                raise HTTPException(403, "not_courier")
+        if kind == "admin" and uid not in C.ADMIN_IDS:
+            raise HTTPException(403, "not_admin")
+        return Ctx(uid, user, partner, courier)
+    return dep
+
+
+def case_delivered():
+    from sqlalchemy import case
+    return case((Order.status == "DELIVERED", 1), else_=0)
+
+
+def case_spent():
+    from sqlalchemy import case
+    return case((Order.status == "DELIVERED", Order.grand_total), else_=0)
+
+
+def iso(d):
+    return d.isoformat() + "Z" if d else None
+
+
+def order_out(o: Order, view="customer", history=None):
+    d = {
+        "id": o.id, "status": o.status, "created_at": iso(o.created_at), "partner": {"id": o.partner_id, "name": o.partner.name},
+        "subtotal": o.subtotal, "delivery_fee": o.delivery_fee, "grand_total": o.grand_total,
+        "payment_method": o.payment_method, "payment_status": o.payment_status, "note": o.note,
+        "customer_name": o.customer_name, "rating": o.rating, "review": o.review,
+        "items": [{"name_uz": i.name_uz, "name_ru": i.name_ru, "price": i.unit_price, "qty": i.qty, "total": i.line_total} for i in o.items],
+        "next": [n for n, a in TRANSITIONS.get(o.status, {}).items() if view in a],
+    }
+    if view != "partner":  # hamkor mijoz manzili va telefonini ko'rmaydi
+        d.update(phone=o.phone, address_text=o.address_text, lat=o.lat, lon=o.lon)
+        d["courier"] = {"id": o.courier.id, "name": o.courier.name, "phone": o.courier.phone} if o.courier else None
+    if history is not None:
+        d["history"] = [{"old": h.old_status, "new": h.new_status, "actor": h.actor, "note": h.note, "at": iso(h.created_at)} for h in history]
+    return d
+
+
+async def history_of(s, oid):
+    return (await s.scalars(select(StatusHistory).where(StatusHistory.order_id == oid).order_by(StatusHistory.id))).all()
+
+
+async def change_status(s, o: Order, new: str, actor: str, uid: int, note: str = ""):
+    if actor not in TRANSITIONS.get(o.status, {}).get(new, set()):
+        raise HTTPException(409, "bad_transition")
+    old, o.status = o.status, new
+    if new == "DELIVERED":
+        o.payment_status = "PAID"
+    if new == "REFUNDED":
+        o.payment_status = "REFUNDED"
+    s.add(StatusHistory(order_id=o.id, old_status=old, new_status=new, actor=actor, actor_tg=uid, note=note))
+    if actor == "admin":
+        s.add(AuditLog(actor_tg=uid, action="order_status", entity="order", entity_id=o.id, meta=json.dumps({"from": old, "to": new, "note": note})))
+    await s.commit()
+    text = f"🧾 <b>Buyurtma #{o.id}</b>\n{TXT.get(new, new)}" + (f"\n💬 {html.escape(note)}" if note and actor != "customer" else "")
+    bots.spawn(bots.notify("user", o.customer_tg, text))
+    if actor == "customer" and o.partner.owner_tg_id:
+        bots.spawn(bots.notify("partner", o.partner.owner_tg_id, f"🚫 <b>Buyurtma #{o.id}</b>\nMijoz buyurtmani bekor qildi"))
+
+
+async def load_order(s, oid):
+    o = await s.get(Order, oid)
+    if not o:
+        raise HTTPException(404, "order_not_found")
+    return o
+
+
+# ---------------------------------------------------------------- MIJOZ
+@router.get("/me")
+async def me(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    cu = await s.get(Customer, c.uid)
+    total, delivered, spent = (await s.execute(select(
+        func.count(Order.id),
+        func.coalesce(func.sum(case_delivered()), 0),
+        func.coalesce(func.sum(case_spent()), 0)).where(Order.customer_tg == c.uid))).one()
+    return {
+        "id": c.uid,
+        "name": (cu.name or c.name) if cu else c.name,
+        "phone": cu.phone if cu else None,
+        "address": cu.address if cu else "",
+        "lat": cu.lat if cu else None,
+        "lon": cu.lon if cu else None,
+        "stats": {"orders": int(total or 0), "delivered": int(delivered or 0), "spent": int(spent or 0)},
+    }
+
+
+@router.get("/partners")
+async def partners(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(Partner).where(Partner.is_active == True).order_by(Partner.is_open.desc(), Partner.id))).all()  # noqa
+    return [{"id": p.id, "name": p.name, "kind": p.kind, "description": p.description, "is_open": p.is_open, "image_url": p.image_url} for p in rows]
+
+
+@router.get("/partners/{pid}/products")
+async def partner_products(pid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(Product).where(Product.partner_id == pid, Product.is_deleted == False).order_by(Product.category, Product.id))).all()  # noqa
+    return [{"id": p.id, "category": p.category, "name_uz": p.name_uz, "name_ru": p.name_ru, "description": p.description,
+             "price": p.price, "image_url": p.image_url, "is_available": p.is_available} for p in rows]
+
+
+@router.get("/zones")
+async def zones(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(Zone).where(Zone.is_active == True))).all()  # noqa
+    return [{"id": z.id, "name": z.name, "fee": z.fee, "min_order": z.min_order, "eta_minutes": z.eta_minutes} for z in rows]
+
+
+class ItemIn(BaseModel):
+    product_id: int
+    qty: int = Field(ge=1, le=50)
+
+
+class OrderIn(BaseModel):
+    partner_id: int
+    zone_id: int
+    items: list[ItemIn] = Field(min_length=1, max_length=60)
+    address_text: str = Field(min_length=5, max_length=300)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lon: float | None = Field(None, ge=-180, le=180)
+    phone: str = Field(min_length=7, max_length=20)
+    note: str = Field("", max_length=300)
+    payment_method: str = Field("cash", pattern="^(cash|card_courier)$")
+
+    @model_validator(mode="after")
+    def validate_location_pair(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("lat and lon must be supplied together")
+        return self
+
+
+@router.post("/orders")
+async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key"),
+                       c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    key = f"{c.uid}:{idem[:60]}" if idem else None
+    if key:
+        ex = await s.scalar(select(Order).where(Order.idem_key == key))
+        if ex:
+            return order_out(ex)
+    partner, zone = await s.get(Partner, b.partner_id), await s.get(Zone, b.zone_id)
+    if not partner or not partner.is_active:
+        raise HTTPException(404, "partner_not_found")
+    if not partner.is_open:
+        raise HTTPException(409, "partner_closed")
+    if not zone or not zone.is_active:
+        raise HTTPException(422, "zone_invalid")
+    qty: dict[int, int] = {}
+    for i in b.items:
+        qty[i.product_id] = qty.get(i.product_id, 0) + i.qty
+    prods = (await s.scalars(select(Product).where(Product.id.in_(qty), Product.partner_id == partner.id,
+                                                   Product.is_available == True, Product.is_deleted == False))).all()  # noqa
+    if len(prods) != len(qty):
+        raise HTTPException(422, "product_unavailable")
+    sub = sum(p.price * qty[p.id] for p in prods)  # narx serverda hisoblanadi
+    if sub < zone.min_order:
+        raise HTTPException(422, "min_order")
+    cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
+    profile_name = (cu.name or c.name).strip()
+    o = Order(customer_tg=c.uid, customer_name=profile_name, phone=b.phone, partner=partner, zone_id=zone.id, subtotal=sub,
+              delivery_fee=zone.fee, grand_total=sub + zone.fee, payment_method=b.payment_method, address_text=b.address_text,
+              lat=b.lat, lon=b.lon, note=b.note, idem_key=key,
+              items=[OrderItem(product_id=p.id, name_uz=p.name_uz, name_ru=p.name_ru, unit_price=p.price, qty=qty[p.id],
+                               line_total=p.price * qty[p.id]) for p in prods])
+    s.add(o)
+    cu.name = profile_name
+    cu.phone = b.phone.strip()
+    cu.address = b.address_text.strip()
+    if b.lat is not None and b.lon is not None:
+        cu.lat, cu.lon = b.lat, b.lon
+    s.add(cu)
+    try:
+        await s.flush()
+        s.add(StatusHistory(order_id=o.id, old_status=None, new_status="NEW", actor="customer", actor_tg=c.uid))
+        await s.commit()
+    except IntegrityError:
+        await s.rollback()
+        return order_out(await s.scalar(select(Order).where(Order.idem_key == key)))
+    lines = "\n".join(f"🍽 {i.qty} × {html.escape(i.name_uz)}" for i in o.items)
+    pname = html.escape(partner.name)
+    msg = (f"🛎 <b>Yangi buyurtma #{o.id}</b>\n🏪 {pname}\n\n{lines}\n\n💰 Mahsulotlar: <b>{money(sub)}</b>"
+           + (f"\n🗒 Izoh: {html.escape(b.note)}" if b.note else ""))
+    bots.spawn(bots.notify("partner", partner.owner_tg_id, msg))
+    adm = (msg + f"\n🚚 Yetkazish: {money(zone.fee)}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
+           f"📞 {html.escape(b.phone)}\n👤 {html.escape(profile_name or '-')}")
+    for a in C.ADMIN_IDS:
+        bots.spawn(bots.notify("admin", a, adm))
+    bots.spawn(bots.notify("user", c.uid, f"🧾 <b>Buyurtma #{o.id} yuborildi</b>\n🏪 {pname}\n💰 Jami: <b>{money(o.grand_total)}</b>\n⏳ Hamkor tasdiqlashini kuting"))
+    return order_out(o)
+
+
+@router.get("/orders")
+async def my_orders(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(Order).where(Order.customer_tg == c.uid).order_by(Order.id.desc()).limit(50))).all()
+    return [order_out(o) for o in rows]
+
+
+async def own_order(s, c, oid):
+    o = await load_order(s, oid)
+    if o.customer_tg != c.uid:
+        raise HTTPException(404, "order_not_found")  # boshqa mijoz buyurtmasi ko'rinmaydi
+    return o
+
+
+@router.get("/orders/{oid}")
+async def my_order(oid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    o = await own_order(s, c, oid)
+    return order_out(o, history=await history_of(s, oid))
+
+
+@router.post("/orders/{oid}/cancel")
+async def cancel(oid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    o = await own_order(s, c, oid)
+    await change_status(s, o, "CANCELLED", "customer", c.uid, "Mijoz bekor qildi")
+    return order_out(o)
+
+
+class ReviewIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    review: str = Field("", max_length=500)
+
+
+@router.post("/orders/{oid}/review")
+async def review(oid: int, b: ReviewIn, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    o = await own_order(s, c, oid)
+    if o.status != "DELIVERED" or o.rating:
+        raise HTTPException(409, "cannot_review")
+    o.rating, o.review = b.rating, b.review
+    await s.commit()
+    return order_out(o)
+
+
+@router.get("/notifications")
+async def notifications(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    """Mijoz buyurtmalari bo'yicha holat o'zgarishlari (mijozning o'z amallaridan tashqari)."""
+    rows = (await s.execute(
+        select(StatusHistory, Order.partner_id)
+        .join(Order, Order.id == StatusHistory.order_id)
+        .where(Order.customer_tg == c.uid, StatusHistory.actor != "customer")
+        .order_by(StatusHistory.id.desc()).limit(30))).all()
+    return [{"id": h.id, "order_id": h.order_id, "status": h.new_status, "note": h.note, "at": iso(h.created_at)} for h, _ in rows]
+
+
+class ProfileIn(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=120)
+    phone: str = Field(min_length=7, max_length=20)
+    address: str | None = Field(None, max_length=300)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lon: float | None = Field(None, ge=-180, le=180)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("name cannot be blank")
+        return value.strip() if value is not None else value
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value):
+        value = value.strip()
+        if len(value) < 7:
+            raise ValueError("phone is too short")
+        return value
+
+    @model_validator(mode="after")
+    def validate_location_pair(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("lat and lon must be supplied together")
+        return self
+
+
+@router.put("/me")
+async def save_me(b: ProfileIn, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
+    cu.phone = b.phone.strip()
+    if b.name is not None:
+        cu.name = b.name.strip()
+    if b.address is not None:
+        cu.address = b.address.strip()
+    if (b.lat is None) != (b.lon is None):
+        raise HTTPException(422, "location_incomplete")
+    if b.lat is not None and b.lon is not None:
+        cu.lat, cu.lon = b.lat, b.lon
+    s.add(cu)
+    await s.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- HAMKOR
+class StatusIn(BaseModel):
+    status: str
+    note: str = Field("", max_length=300)
+    minutes: int | None = Field(None, ge=1, le=240)
+
+
+PROD_FIELDS = {"category", "name_uz", "name_ru", "description", "price", "image_url", "is_available"}
+
+
+def apply(o, model, allowed, data):
+    if isinstance(data.get("price"), str):
+        data["price"] = re.sub(r"[^\d]", "", data["price"])
+    for k in allowed:
+        if k not in data:
+            continue
+        col, v = model.__table__.c[k], data[k]
+        if k == "image_url" and v and not (isinstance(v, str) and (v.startswith("/static/uploads/") or v.startswith("https://"))):
+            raise HTTPException(422, "bad_image")
+        if v in ("", None):
+            if not col.nullable and col.type.python_type is not str:
+                continue
+            v = None if col.nullable else ""
+        if v is not None:
+            try:
+                if col.type.python_type is bool:
+                    if isinstance(v, str):
+                        lowered = v.strip().lower()
+                        if lowered not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+                            raise ValueError("invalid boolean")
+                        v = lowered in {"true", "1", "yes", "on"}
+                    else:
+                        v = bool(v)
+                else:
+                    v = col.type.python_type(v)
+            except Exception:
+                raise HTTPException(422, f"bad_{k}")
+        setattr(o, k, v)
+
+
+def row(o):
+    return {c.name: (iso(getattr(o, c.name)) if isinstance(getattr(o, c.name), datetime) else getattr(o, c.name)) for c in o.__table__.columns}
+
+
+def partner_out(p):
+    return {"id": p.id, "name": p.name, "kind": p.kind, "is_open": p.is_open, "commission": p.commission,
+            "description": p.description or "", "phone": p.phone or "", "image_url": p.image_url or ""}
+
+
+@router.get("/partner/me")
+async def p_me(c: Ctx = Depends(auth("partner"))):
+    return partner_out(c.partner)
+
+
+@router.put("/partner/me")
+async def p_me_edit(data: dict = Body(...), c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    from .upload import save_base64_image, delete_image
+    p = c.partner
+    name = str(data.get("name", p.name) or "").strip()
+    if not name or len(name) > 120:
+        raise HTTPException(422, "bad_name")
+    old_image, new_image = p.image_url, None
+    if data.get("image_data"):
+        try:
+            new_image = await save_base64_image(data["image_data"], f"partners_{p.id}")
+        except ValueError as exc:
+            raise HTTPException(422, "bad_image") from exc
+        p.image_url = new_image
+    p.name = name
+    p.description = str(data.get("description", p.description) or "").strip()[:500]
+    phone = str(data.get("phone", p.phone) or "").strip()[:20]
+    p.phone = phone or None
+    try:
+        await s.commit()
+    except Exception:
+        await s.rollback()
+        if new_image:
+            await delete_image(new_image)
+        raise
+    if new_image and old_image and old_image != new_image:
+        await delete_image(old_image)
+    return partner_out(p)
+
+
+@router.post("/partner/toggle-open")
+async def p_toggle(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    c.partner.is_open = not c.partner.is_open
+    s.add(c.partner)
+    await s.commit()
+    return {"is_open": c.partner.is_open}
+
+
+@router.get("/partner/orders")
+async def p_orders(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(Order).where(Order.partner_id == c.partner.id).order_by(Order.id.desc()).limit(100))).all()
+    return [order_out(o, "partner") for o in rows]
+
+
+@router.post("/partner/orders/{oid}/status")
+async def p_status(oid: int, b: StatusIn, c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    o = await load_order(s, oid)
+    if o.partner_id != c.partner.id:
+        raise HTTPException(404, "order_not_found")
+    note = b.note or (f"Tayyorlash vaqti: {b.minutes} daqiqa" if b.minutes and b.status == "ACCEPTED" else "")
+    await change_status(s, o, b.status, "partner", c.uid, note)
+    return order_out(o, "partner")
+
+
+@router.get("/partner/products")
+async def p_products(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(Product).where(Product.partner_id == c.partner.id, Product.is_deleted == False).order_by(Product.category, Product.id))).all()  # noqa
+    return [row(p) for p in rows]
+
+
+@router.post("/partner/products")
+async def p_add(data: dict = Body(...), c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    from .upload import save_base64_image
+    p = Product(partner_id=c.partner.id, name_uz="", price=0)
+
+    new_image = None
+    if data.get("image_data"):
+        try:
+            new_image = await save_base64_image(data["image_data"], f"product_{c.partner.id}")
+            p.image_url = new_image
+            data.pop("image_data", None)
+        except ValueError as exc:
+            raise HTTPException(422, "bad_image") from exc
+
+    try:
+        apply(p, Product, PROD_FIELDS, data)
+        if not p.name_uz or p.price <= 0:
+            raise HTTPException(422, "bad_product")
+        s.add(p)
+        await s.commit()
+    except Exception:
+        await s.rollback()
+        if new_image:
+            from .upload import delete_image
+            await delete_image(new_image)
+        raise
+    return row(p)
+
+
+async def own_product(s, c, pid):
+    p = await s.get(Product, pid)
+    if not p or p.partner_id != c.partner.id or p.is_deleted:
+        raise HTTPException(404, "product_not_found")
+    return p
+
+
+@router.put("/partner/products/{pid}")
+async def p_edit(pid: int, data: dict = Body(...), c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    from .upload import save_base64_image, delete_image
+    p = await own_product(s, c, pid)
+
+    old_image = p.image_url
+    new_image = None
+    if data.get("image_data"):
+        try:
+            new_image = await save_base64_image(data["image_data"], f"product_{c.partner.id}")
+        except ValueError as exc:
+            raise HTTPException(422, "bad_image") from exc
+        p.image_url = new_image
+        data.pop("image_data", None)
+
+    try:
+        apply(p, Product, PROD_FIELDS, data)
+        if not p.name_uz or p.price <= 0:
+            raise HTTPException(422, "bad_product")
+    except Exception:
+        if new_image:
+            await delete_image(new_image)
+        raise
+    try:
+        await s.commit()
+    except Exception:
+        await s.rollback()
+        if new_image:
+            await delete_image(new_image)
+        raise
+    if new_image and old_image and old_image != new_image:
+        await delete_image(old_image)
+    return row(p)
+
+
+@router.delete("/partner/products/{pid}")
+async def p_del(pid: int, c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    (await own_product(s, c, pid)).is_deleted = True
+    await s.commit()
+    return {"ok": True}
+
+
+@router.get("/partner/stats")
+async def p_stats(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
+    week = await period_orders(s, 7, c.partner.id)
+    today = [o for o in week if o.created_at >= day_start(0)[0]]
+    return {"today": summarize(today), "week": summarize(week), "series": series(week, 7)}
+
+
+# ---------------------------------------------------------------- KURYER
+@router.get("/courier/me")
+async def courier_me(c: Ctx = Depends(auth("courier"))):
+    return {"id": c.courier.id, "name": c.courier.name}
+
+
+@router.get("/courier/orders")
+async def courier_orders(c: Ctx = Depends(auth("courier")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(Order).where(
+        Order.courier_id == c.courier.id
+    ).order_by(Order.id.desc()).limit(50))).all()
+    return [order_out(o, "courier") for o in rows]
+
+
+@router.post("/courier/orders/{oid}/pickup")
+async def courier_pickup(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncSession = Depends(get_session)):
+    o = await load_order(s, oid)
+    if o.courier_id != c.courier.id:
+        raise HTTPException(404, "order_not_found")
+    await change_status(s, o, "PICKED_UP", "courier", c.uid, f"Kuryer: {c.courier.name}")
+    return order_out(o, "courier")
+
+
+@router.post("/courier/orders/{oid}/deliver")
+async def courier_deliver(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncSession = Depends(get_session)):
+    o = await load_order(s, oid)
+    if o.courier_id != c.courier.id:
+        raise HTTPException(404, "order_not_found")
+    await change_status(s, o, "DELIVERED", "courier", c.uid)
+    return order_out(o, "courier")
+
+
+# ---------------------------------------------------------------- ADMIN
+RES = {
+    "partners": (Partner, {"name", "kind", "description", "phone", "owner_tg_id", "commission", "is_active", "is_open", "image_url"}),
+    "couriers": (Courier, {"name", "phone", "vehicle", "is_active", "tg_id"}),
+    "zones": (Zone, {"name", "fee", "min_order", "eta_minutes", "is_active"}),
+}
+
+
+def audit(s, c, action, entity, eid, meta=None):
+    s.add(AuditLog(actor_tg=c.uid, action=action, entity=entity, entity_id=eid, meta=json.dumps(meta or {}, ensure_ascii=False)))
+
+
+@router.get("/admin/stats")
+async def a_stats(c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    week = await period_orders(s, 7)
+    today = [o for o in week if o.created_at >= day_start(0)[0]]
+    return {"today": summarize(today), "week": summarize(week), "series": series(week, 7),
+            "new_now": sum(o.status == "NEW" for o in week), "active_now": sum(o.status in PARTNER_ACTIVE for o in week)}
+
+
+@router.get("/admin/orders")
+async def a_orders(status: str = "", c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    q = select(Order).order_by(Order.id.desc()).limit(100)
+    if status:
+        q = q.where(Order.status.in_(status.split(",")))
+    return [order_out(o, "admin") for o in (await s.scalars(q)).all()]
+
+
+@router.get("/admin/orders/{oid}")
+async def a_order(oid: int, c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    return order_out(await load_order(s, oid), "admin", await history_of(s, oid))
+
+
+@router.post("/admin/orders/{oid}/status")
+async def a_status(oid: int, b: StatusIn, c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    o = await load_order(s, oid)
+    await change_status(s, o, b.status, "admin", c.uid, b.note)
+    return order_out(o, "admin", await history_of(s, oid))
+
+
+class AssignIn(BaseModel):
+    courier_id: int
+
+
+@router.post("/admin/orders/{oid}/assign")
+async def a_assign(oid: int, b: AssignIn, c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    o, cr = await load_order(s, oid), await s.get(Courier, b.courier_id)
+    if not cr or not cr.is_active:
+        raise HTTPException(422, "courier_invalid")
+    if o.status not in ("READY_FOR_PICKUP", "COURIER_ASSIGNED"):
+        raise HTTPException(409, "bad_transition")
+    o.courier = cr
+    audit(s, c, "assign_courier", "order", o.id, {"courier": cr.name})
+    first = o.status == "READY_FOR_PICKUP"
+    if first:
+        await change_status(s, o, "COURIER_ASSIGNED", "admin", c.uid, f"Kuryer: {cr.name}, {cr.phone}")
+    else:
+        await s.commit()
+    bots.spawn(bots.notify("courier", cr.tg_id,
+                           f"🛵 <b>Yangi buyurtma #{o.id}</b>\n🏪 {html.escape(o.partner.name)}\n📍 {html.escape(o.address_text)}\n"
+                           f"📞 {html.escape(o.phone)}\n💰 Jami: <b>{money(o.grand_total)}</b> · "
+                           f"{'💵 naqd' if o.payment_method == 'cash' else '💳 karta'}"))
+    if o.partner.owner_tg_id:
+        bots.spawn(bots.notify("partner", o.partner.owner_tg_id,
+                               f"🛵 <b>Buyurtma #{o.id}</b>\nKuryer biriktirildi: {html.escape(cr.name)}"))
+    return order_out(o, "admin", await history_of(s, oid))
+
+
+@router.get("/admin/r/{res}")
+async def a_list(res: str, c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    if res not in RES:
+        raise HTTPException(404)
+    return [row(x) for x in (await s.scalars(select(RES[res][0]).order_by(RES[res][0].id.desc()))).all()]
+
+
+@router.post("/admin/r/{res}")
+async def a_create(res: str, data: dict = Body(...), c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    from .upload import save_base64_image
+    if res not in RES:
+        raise HTTPException(404)
+    model, fields = RES[res]
+    o = model(name="")
+
+    new_image = None
+    if data.get("image_data"):
+        try:
+            new_image = await save_base64_image(data["image_data"], f"{res}_{c.uid}")
+            o.image_url = new_image
+            data.pop("image_data", None)
+        except ValueError as exc:
+            raise HTTPException(422, "bad_image") from exc
+
+    try:
+        apply(o, model, fields, data)
+        if not o.name:
+            raise HTTPException(422, "bad_name")
+        s.add(o)
+        await s.flush()
+        audit(s, c, "create", res, o.id, data)
+        await s.commit()
+    except IntegrityError as exc:
+        await s.rollback()
+        if new_image:
+            from .upload import delete_image
+            await delete_image(new_image)
+        raise HTTPException(409, "duplicate") from exc
+    except Exception:
+        await s.rollback()
+        if new_image:
+            from .upload import delete_image
+            await delete_image(new_image)
+        raise
+    return row(o)
+
+
+@router.put("/admin/r/{res}/{rid}")
+async def a_update(res: str, rid: int, data: dict = Body(...), c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    from .upload import save_base64_image, delete_image
+    if res not in RES:
+        raise HTTPException(404)
+    model, fields = RES[res]
+    o = await s.get(model, rid)
+    if not o:
+        raise HTTPException(404)
+
+    old_image = getattr(o, "image_url", "")
+    new_image = None
+    if data.get("image_data"):
+        try:
+            new_image = await save_base64_image(data["image_data"], f"{res}_{rid}")
+        except ValueError as exc:
+            raise HTTPException(422, "bad_image") from exc
+        o.image_url = new_image
+        data.pop("image_data", None)
+
+    try:
+        apply(o, model, fields, data)
+    except Exception:
+        if new_image:
+            await delete_image(new_image)
+        raise
+    audit(s, c, "update", res, o.id, data)
+    try:
+        await s.commit()
+    except IntegrityError as exc:
+        await s.rollback()
+        if new_image:
+            await delete_image(new_image)
+        raise HTTPException(409, "duplicate") from exc
+    except Exception:
+        await s.rollback()
+        if new_image:
+            await delete_image(new_image)
+        raise
+    if new_image and old_image and old_image != new_image:
+        await delete_image(old_image)
+    return row(o)
+
+
+@router.get("/admin/audit")
+async def a_audit(c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    rows = (await s.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(100))).all()
+    return [row(x) for x in rows]

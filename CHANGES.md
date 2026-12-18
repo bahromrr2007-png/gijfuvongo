@@ -1,0 +1,58 @@
+# O'zgarishlar va tuzatishlar
+
+## v6: Savatcha va Rasmiylashtirish
+
+- Savatchadan pastki panel (yetkazib berish yozuvi va yashil "Keyingisi" tugmasi) va "Tozalash" olib tashlandi; rasmiylashtirishga o'tish ro'yxat ichidagi oddiy qator orqali.
+
+- **Savatcha** yangi ko'rinishda: katta rasmli qatorlar, miqdor tugmalari, "Yana biror narsa kerakmi?" tavsiyalari (+ bilan qo'shiladi), pastda "Yetkazib berish bepul / narxi" va "Keyingisi • summa" tugmasi, "Tozalash".
+- **Rasmiylashtirish** alohida sahifa (`#/checkout`): Qachon? (hudud bo'yicha taxminiy vaqt), hudud tanlash, manzil + GPS tugmasi, Uy / Podyezd / Qavat / Domofon, izoh, qabul qiluvchi telefoni, to'lov turi (hozircha faqat Naqd), jami va "Tasdiqlash".
+- Uy/podyezd/qavat/domofon manzil matniga qo'shib yuboriladi (baza o'zgarmadi).
+- Savat sahifalarida pastki menyu yashiriladi, Telegram "Orqaga" tugmasi bosqichma-bosqich ishlaydi.
+
+## v5: mahsulot oynasi, o'z illyustratsiyalarim, sozlamalar
+
+- **Mahsulot tafsilot oynasi** (Yandex Go uslubida): mahsulot kartasini bossangiz katta rasm, nom, tavsif, "Sizga yoqishi mumkin" tavsiyalari (+ bilan darhol savatga), miqdor almashtirgich va "Savatga qo'shish" tugmasi ochiladi. Savatda bor mahsulotda tugma "Savatni yangilash" bo'ladi, miqdor 0 bo'lsa "Savatdan olib tashlash".
+- **Profil:** "Mening ma'lumotlarim" va "Ko'rinish" profildan olib tashlandi, endi faqat Sozlamalar oynasida (profil va bosh sahifadagi tugma orqali).
+- **Emoji o'rniga o'z ikonkalarim:** rasmi yo'q mahsulot/hamkor uchun o'zim chizgan illyustratsiyalar (taom, savat, dori, do'kon, quti), yetkazish skuteri, holat nishonlari va hamkor/kuryer panelidagi barcha belgilar SVG. Bot xabarlaridagi emojilar o'z holicha qoldi.
+- PostgreSQL 18.7 da ham sinovdan o'tdi.
+
+## v4: hamkor paneli, mijoz ilovasi va bot xabarlari
+
+- **Hamkor paneli bo'sh turishining sababi tuzatildi:** `common.js` va `partner.html` ikkalasida `const KIND` e'lon qilingan edi, brauzer butun skriptni rad etardi. Umumiy o'zgaruvchi `APP_KIND` ga o'zgartirildi.
+- **Qorong'u rejim va fon:** mijoz sahifasida fon `#fff` ga qattiq yozilgan edi. Barcha ranglar CSS o'zgaruvchilariga o'tkazildi; rejim (Avto / Yorug' / Qorong'u) hamma panelda ishlaydi, Telegram sarlavhasi va pastki paneli ham moslanadi.
+- **Yangi ikonkalar to'plami:** o'zimiz chizgan SVG ikonkalar (chiziq + yumshoq to'ldirish).
+- **Mijoz ilovasi:** sarlavhada rejim va sozlamalar tugmalari; sozlamalar oynasi (mavzu, til, ma'lumotlarni tahrirlash); zamonaviy profil (statistika, bosib tahrirlanadigan qatorlar, GPS); hamkorlar ro'yxati har ochilganda yangilanadi; minimal buyurtma va yopiq hamkor ogohlantirishi; Telegram "Orqaga" tugmasi; xatoda "Qayta urinish"; yulduzli baholash.
+- **Hamkor paneli:** do'kon ma'lumotlarini tahrirlash (nom, tavsif, telefon, rasm), mahsulot qidiruvi, yangi buyurtma bildirishnomasi, sessiya tugaganda ogohlantirish, narxdagi bo'shliqlarni qabul qilish.
+- **Backend:** `PUT /partner/me`; `/me` javobida `stats`; kuryer biriktirilganda kuryerga va hamkorga xabar (avval kuryerga xabar bormas edi); bot xabarlarida HTML-escape.
+- **Bot xabarlari:** xabarlar, tugmalar va buyruqlar emoji bilan; yangi buyurtma xabarida mahsulotlar ro'yxati.
+- Cache-busting `v=4`.
+- **PostgreSQL:** asosiy baza endi PostgreSQL (asyncpg). `postgres://` va `postgresql://` manzillari avtomatik moslanadi, ulanishlar havzasi sozlandi, `scripts/sqlite_to_postgres.py` ko'chirish skripti, `.env.example` va zaxira nusxa qo'llanmasi qo'shildi.
+
+## Oldingi versiya: ushbu ko'rib chiqishda tuzatilgan
+
+- Mijoz profiliga ism-familiya, telefon, manzil va GPS joylashuvini tahrirlash/saqlash qo'shildi.
+- Profil manzili va telefoni checkout formasida standart qiymat bo'lib chiqadi; buyurtma berilganda kiritilgan manzil mijoz profiliga qayta saqlanadi.
+- Koordinata `0` bo'lgan holat ham to'g'ri saqlanadi; noto'liq yoki diapazondan tashqari koordinatalar rad etiladi.
+- Kuryer `COURIER_ASSIGNED → PICKED_UP → DELIVERED` amallarini bajarishi uchun status ruxsatlari tuzatildi.
+- Admin panelda kuryer Telegram ID maydoni paydo bo'ldi; deaktiv qilingan kuryer `/active` buyrug'i orqali buyurtma ma'lumotlarini ololmaydi.
+- Mahsulot va hamkor rasmlari uchun haqiqiy file input, preview va Base64 yuborish qo'shildi.
+- Rasm yuklash PNG/JPEG/WebP bilan cheklangan, 5 MB limit va kontent imzosi tekshiruvi qo'shilgan; noto'g'ri rasm xatosi yashirilmaydi.
+- Eski bazalarga customer manzil/koordinata, partner rasm va courier Telegram ID ustunlarini takror bajariladigan migratsiya qo'shildi.
+- Admin/hamkor formalarida boolean qiymatlarni qat'iy tahlil qilish va tasvir URLlarini tekshirish qo'shildi.
+- Telegram `initData` vaqt tamg'asida eskirgan va kelajakdagi vaqtlarni rad etish qo'shildi.
+- `.env.example`, `.gitignore`, Docker Compose DB healthcheck va rasmlar uchun doimiy volume yaratildi.
+- Mijoz ilovasining bosh sahifasi yangi storefront dizayniga o'tkazildi: katta hamkor foto-kartalari, tur bo'yicha filtr, qidiruv va sevimlilar qo'shildi.
+- Hamkor menyusi qayta ishlanib, katta muqova rasmi, kategoriya bo'yicha sticky navigatsiya va 2 ustunli mahsulot katalogi yaratildi.
+- Mahsulot qo'shish tugmalari, miqdor boshqaruvi va pastki suzuvchi savat paneli yangilandi; savatdagi mahsulot rasmlari ham ko'rsatiladi.
+- Buyurtma, profil va mijoz navigatsiyasining ko'rinishi umumiy yashil brend uslubiga moslashtirildi.
+- Mobil qurilmalar uchun kichik ekran qoidalari va cache-busting `v=3` barcha WebApp sahifalariga qo'shildi.
+
+## Tekshiruv
+
+- Python fayllari `compileall` orqali sintaksis tekshiruvidan o'tkazildi.
+- Barcha HTML sahifalardagi inline JavaScript `node --check` orqali tekshirildi.
+- To'liq FastAPI/Telegram/SQLite integratsion testni bu ish muhitida ishga tushirib bo'lmadi: `aiogram` va `aiosqlite` paketlari o'rnatilmagan, paket omboriga tarmoq ulanishi mavjud emas edi. Deploydan oldin `.env` qiymatlari bilan ilovani ishga tushirib, Telegram botlar va Postgres/SQLite bazada qo'lda smoke-test o'tkazing.
+
+## Hali MVP doirasidan tashqarida
+
+Onlayn to'lov webhooklari, avtomatik kuryer taqsimoti, jonli GPS kuzatuvi, WebSocket/SSE va Alembic migratsiya tizimi alohida ish sifatida qoladi.
