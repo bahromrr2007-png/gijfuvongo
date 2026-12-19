@@ -106,7 +106,7 @@ def iso(d):
 def order_out(o: Order, view="customer", history=None):
     d = {
         "id": o.id, "status": o.status, "created_at": iso(o.created_at), "partner": {"id": o.partner_id, "name": o.partner.name},
-        "subtotal": o.subtotal, "delivery_fee": o.delivery_fee, "grand_total": o.grand_total,
+        "subtotal": o.subtotal, "delivery_fee": o.delivery_fee, "fee_text": o.fee_text or "", "grand_total": o.grand_total,
         "payment_method": o.payment_method, "payment_status": o.payment_status, "note": o.note,
         "customer_name": o.customer_name, "rating": o.rating, "review": o.review,
         "items": [{"name_uz": i.name_uz, "name_ru": i.name_ru, "price": i.unit_price, "qty": i.qty, "total": i.line_total} for i in o.items],
@@ -253,7 +253,7 @@ async def partner_products(pid: int, c: Ctx = Depends(auth("user")), s: AsyncSes
 @router.get("/zones")
 async def zones(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
     rows = (await s.scalars(select(Zone).where(Zone.is_active == True))).all()  # noqa
-    return [{"id": z.id, "name": z.name, "fee": z.fee, "min_order": z.min_order, "eta_minutes": z.eta_minutes} for z in rows]
+    return [{"id": z.id, "name": z.name, "fee": z.fee, "fee_text": z.fee_text or "", "min_order": z.min_order, "eta_minutes": z.eta_minutes} for z in rows]
 
 
 class ItemIn(BaseModel):
@@ -309,7 +309,7 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
     profile_name = (cu.name or c.name).strip()
     o = Order(customer_tg=c.uid, customer_name=profile_name, phone=b.phone, partner=partner, zone_id=zone.id, subtotal=sub,
-              delivery_fee=zone.fee, grand_total=sub + zone.fee, payment_method=b.payment_method, address_text=b.address_text,
+              delivery_fee=zone.fee, fee_text=zone.fee_text or "", grand_total=sub + zone.fee, payment_method=b.payment_method, address_text=b.address_text,
               lat=b.lat, lon=b.lon, note=b.note, idem_key=key,
               items=[OrderItem(product_id=p.id, name_uz=p.name_uz, name_ru=p.name_ru, unit_price=p.price, qty=qty[p.id],
                                line_total=p.price * qty[p.id]) for p in prods])
@@ -332,7 +332,11 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     msg = (f"🛎 <b>Yangi buyurtma #{o.id}</b>\n🏪 {pname}\n\n{lines}\n\n💰 Mahsulotlar: <b>{money(sub)}</b>"
            + (f"\n🗒 Izoh: {html.escape(b.note)}" if b.note else ""))
     bots.spawn(bots.notify("partner", partner.owner_tg_id, msg))
-    adm = (msg + f"\n🚚 Yetkazish: {money(zone.fee)}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
+    if zone.fee_text and zone.fee:
+        fee_line = f"{money(zone.fee)} + {html.escape(zone.fee_text)}"
+    else:
+        fee_line = html.escape(zone.fee_text) if zone.fee_text else money(zone.fee)
+    adm = (msg + f"\n🚚 Yetkazish: {fee_line}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
            f"📞 {html.escape(b.phone)}\n👤 {html.escape(profile_name or '-')}")
     for a in C.ADMIN_IDS:
         bots.spawn(bots.notify("admin", a, adm))
@@ -623,7 +627,7 @@ async def courier_deliver(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncS
 RES = {
     "partners": (Partner, {"name", "kind", "description", "phone", "owner_tg_id", "commission", "is_active", "is_open", "open_time", "close_time", "image_url"}),
     "couriers": (Courier, {"name", "phone", "vehicle", "is_active", "tg_id"}),
-    "zones": (Zone, {"name", "fee", "min_order", "eta_minutes", "is_active"}),
+    "zones": (Zone, {"name", "fee", "fee_text", "min_order", "eta_minutes", "is_active"}),
 }
 
 
@@ -691,12 +695,26 @@ async def a_assign(oid: int, b: AssignIn, c: Ctx = Depends(auth("admin")), s: As
         await s.commit()
     bots.spawn(bots.notify("courier", cr.tg_id,
                            f"🛵 <b>Yangi buyurtma #{o.id}</b>\n🏪 {html.escape(o.partner.name)}\n📍 {html.escape(o.address_text)}\n"
-                           f"📞 {html.escape(o.phone)}\n💰 Jami: <b>{money(o.grand_total)}</b> · "
+                           f"📞 {html.escape(o.phone)}\n" + (f"🚚 {html.escape(o.fee_text)}\n" if o.fee_text else "") + f"💰 Jami: <b>{money(o.grand_total)}</b> · "
                            f"{'💵 naqd' if o.payment_method == 'cash' else '💳 karta'}"))
     if o.partner.owner_tg_id:
         bots.spawn(bots.notify("partner", o.partner.owner_tg_id,
                                f"🛵 <b>Buyurtma #{o.id}</b>\nKuryer biriktirildi: {html.escape(cr.name)}"))
     return order_out(o, "admin", await history_of(s, oid))
+
+
+def prep_zone(res: str, data: dict):
+    """Zona narxi: son yoki matn (yoki ikkalasi). Bo'sh narx = 0, matn 120 belgigacha."""
+    if res != "zones":
+        return
+    for k in ("fee", "min_order"):
+        if k in data:
+            v = data[k]
+            if isinstance(v, str):
+                v = re.sub(r"[^\d]", "", v)
+            data[k] = int(v) if v not in ("", None) else 0
+    if "fee_text" in data:
+        data["fee_text"] = str(data["fee_text"] or "").strip()[:120]
 
 
 def apply_credentials(o, res: str, data: dict) -> bool:
@@ -743,6 +761,7 @@ async def a_create(res: str, data: dict = Body(...), c: Ctx = Depends(auth("admi
             raise HTTPException(422, "bad_image") from exc
 
     try:
+        prep_zone(res, data)
         apply_credentials(o, res, data)
         apply(o, model, fields, data)
         if not o.name:
@@ -788,6 +807,7 @@ async def a_update(res: str, rid: int, data: dict = Body(...), c: Ctx = Depends(
 
     pw_changed = False
     try:
+        prep_zone(res, data)
         pw_changed = apply_credentials(o, res, data)
         apply(o, model, fields, data)
     except Exception:

@@ -506,3 +506,7 @@ body.nonav[data-app=user] #app,[data-app=user] body.nonav #app{padding-bottom:ca
 [data-app=admin] .mp-act{display:flex;align-items:center;gap:6px;flex:none}
 [data-app=admin] .mp-act .ibtn{width:36px;height:36px;border-radius:12px}
 @media(max-width:360px){[data-app=admin] .mp-th{flex-basis:46px;width:46px;height:46px}[data-app=admin] .mp-act{gap:4px}}
+
+/* tekshiruv: bo'sh maydon */
+[data-app=user] .co-row.bad{border-bottom-color:var(--bad)}
+[data-app=user] .co-row.bad small{color:var(--bad)}

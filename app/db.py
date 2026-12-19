@@ -81,6 +81,7 @@ class Zone(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     fee: Mapped[int] = mapped_column(Integer, default=8000)
+    fee_text: Mapped[str] = mapped_column(String(120), default="")  # narx matni (masalan: yurgan km uchun haq)
     min_order: Mapped[int] = mapped_column(Integer, default=0)
     eta_minutes: Mapped[int] = mapped_column(Integer, default=40)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -99,6 +100,7 @@ class Order(Base):
     subtotal: Mapped[int] = mapped_column(Integer)
     discount_total: Mapped[int] = mapped_column(Integer, default=0)
     delivery_fee: Mapped[int] = mapped_column(Integer)
+    fee_text: Mapped[str] = mapped_column(String(120), default="")  # buyurtma paytidagi zona narx matni
     grand_total: Mapped[int] = mapped_column(Integer)
     payment_method: Mapped[str] = mapped_column(String(20), default="cash")
     payment_status: Mapped[str] = mapped_column(String(12), default="UNPAID")
@@ -185,6 +187,12 @@ def migrate_legacy_schema(conn):
             "close_time": "VARCHAR(5) NOT NULL DEFAULT '23:00'",
             "login": "VARCHAR(40)",
             "password_hash": "VARCHAR(200)",
+        },
+        "delivery_zones": {
+            "fee_text": "VARCHAR(120) NOT NULL DEFAULT ''",
+        },
+        "orders": {
+            "fee_text": "VARCHAR(120) NOT NULL DEFAULT ''",
         },
         "couriers": {
             "tg_id": "BIGINT",
