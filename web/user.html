@@ -1,0 +1,329 @@
+<!doctype html><html lang="uz" data-app="user"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><script>try{var m=localStorage.getItem('gg_theme')||'auto';document.documentElement.dataset.theme=(m==='dark'||(m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))?'dark':'light'}catch(e){}</script><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/common.css?v=21"><title>G'ijduvon Go</title></head>
+<body><div id="app"></div><nav class="nav" id="nav"></nav><script src="/static/common.js?v=21"></script>
+<script>
+
+const L={uz:{home:"Bosh sahifa",favorites:"Sevimlilar",orders:"Buyurtmalar",cart:"Savat",me:"Profil",settings:"Sozlamalar",edit_profile:"Ma'lumotlarni tahrirlash",appearance:"Ko'rinish",auto:"Avto",light:"Yorug'",dark:"Qorong'u",profile_desc:"Shaxsiy ma'lumotlaringizni boshqaring",my_data:"Mening ma'lumotlarim",app_section:"Ilova",name:"Ism-familiya",address:"Manzil",address_ph:"Ko'cha, uy, mo'ljal",loc_add:"Joylashuvni aniqlash",loc_saved:"Joylashuv saqlandi",loc_none:"Joylashuv qo'shilmagan",loc_wait:"Joylashuv aniqlanmoqda...",profile_saved:"Ma'lumotlar saqlandi",loc_error:"Joylashuvni aniqlab bo'lmadi. Ruxsatlarni tekshiring.",search:"Restoran yoki do'kon qidiring",all:"Hammasi",restaurant:"Restoran",market:"Market",pharmacy:"Dorixona",shop:"Do'kon",open:"Ochiq",closed:"Yopiq",add:"Qo'shish",viewcart:"Savatni ko'rish",empty_cart:"Savat bo'sh. Hamkor tanlab mahsulot qo'shing.",empty_orders:"Hali buyurtma yo'q",zone:"Yetkazish hududi",loc:"Joylashuvimni qo'shish",loc_ok:"Joylashuv qo'shildi",phone:"Telefon",note:"Izoh",note_ph:"Kuryer yoki hamkor uchun",pay:"To'lov usuli",cash:"Naqd",card_courier:"Kuryerda karta/terminal",subtotal:"Mahsulotlar",delivery:"Yetkazish",total:"Jami",order:"Buyurtma berish",sent:"Buyurtma yuborildi",cancel:"Buyurtmani bekor qilish",rate:"Xizmatni baholang",courier:"Kuryer",history:"Holat tarixi",lang:"Til",save:"Saqlash",min:"Minimal buyurtma",other:"Savatda boshqa hamkor mahsulotlari bor. Savat tozalansinmi?",about:"G'ijduvon Go G'ijduvon bo'ylab buyurtmalarni tez yetkazadi.",none:"Hech narsa topilmadi",fill:"Manzil va telefonni to'ldiring",min_min:"daq.",items:"Tarkib",back:"Orqaga",hello:"Salom",retry:"Qayta urinish",st_orders:"Buyurtma",st_done:"Yetkazilgan",st_spent:"Sarflangan",go_orders:"Buyurtmalarim",go_orders_d:"Barcha buyurtmalar tarixi",go_fav:"Sevimlilar",go_fav_d:"Saqlangan joylar",closed_note:"Hamkor hozir yopiq. Buyurtma qabul qilinmaydi.",min_left:"Minimal buyurtmaga yana",cart_closed:"Hamkor yopiq",rated:"Rahmat! Baholaringiz uchun",welcome_overline:"BUGUN NIMA BUYURTMA QILAMIZ?",welcome_title1:"Yoqimli ta'mlar",welcome_title2:"bir qadam narida.",welcome_desc:"Sevimli joyingizni tanlang va buyurtma bering.",choose_hint:"TANLANG VA BUYURTMA QILING",popular_places:"Mashhur joylar",partner_count:"ta",products_menu:"Taomlar menyusi",products_label:"ta mahsulot",other_products:"Boshqalar",unavailable:"Mavjud emas",empty_favorites:"Hozircha sevimlilar yo'q",delivery_area:"G'ijduvon bo'ylab yetkazib berish",empty_products:"Bu yerda hali mahsulot yo'q",checkout_label:"Buyurtma tarkibi",delivery_details:"Yetkazish ma'lumotlari",catalog_label:"Katalog",add_cart:"Savatga qo'shish",save_cart:"Savatni yangilash",remove_item:"Savatdan olib tashlash",recs:"Sizga yoqishi mumkin",cart_title:"Savatcha",status:"Holat",free_short:"Bepul",notifs:"Bildirishnomalar",no_notifs:"Hozircha bildirishnoma yo'q",clear_cart:"Tozalash",more_q:"Yana biror narsa kerakmi?",next:"Keyingisi",checkout:"Rasmiylashtirish",delivery_h:"Yetkazib berish",when:"Qachon?",asap:"Iloji boricha tez",up_to:"daqiqagacha",free_delivery:"Yetkazib berish bepul",delivery_is:"Yetkazib berish",house:"Uy",entrance:"Podyezd",floor:"Qavat",intercom:"Domofon",order_note:"Buyurtmaga izoh",receiver_phone:"Qabul qiluvchi telefoni",pay_type:"To'lov turi",confirm:"Tasdiqlash",pick_zone:"Yetkazish hududini tanlang",clear_q:"Savat tozalansinmi?"},
+ru:{home:"Главная",favorites:"Избранное",orders:"Заказы",cart:"Корзина",me:"Профиль",settings:"Настройки",edit_profile:"Изменить данные",appearance:"Оформление",auto:"Авто",light:"Светлая",dark:"Тёмная",profile_desc:"Управляйте личными данными",my_data:"Мои данные",app_section:"Приложение",name:"Имя и фамилия",address:"Адрес",address_ph:"Улица, дом, ориентир",loc_add:"Определить местоположение",loc_saved:"Местоположение сохранено",loc_none:"Местоположение не добавлено",loc_wait:"Определяем местоположение...",profile_saved:"Данные сохранены",loc_error:"Не удалось определить местоположение. Проверьте разрешения.",search:"Найти ресторан или магазин",all:"Все",restaurant:"Ресторан",market:"Маркет",pharmacy:"Аптека",shop:"Магазин",open:"Открыто",closed:"Закрыто",add:"Добавить",viewcart:"Открыть корзину",empty_cart:"Корзина пуста. Выберите заведение и добавьте товары.",empty_orders:"Заказов пока нет",zone:"Зона доставки",loc:"Добавить моё местоположение",loc_ok:"Местоположение добавлено",phone:"Телефон",note:"Комментарий",note_ph:"Для курьера или заведения",pay:"Способ оплаты",cash:"Наличные",card_courier:"Картой курьеру",subtotal:"Товары",delivery:"Доставка",total:"Итого",order:"Оформить заказ",sent:"Заказ отправлен",cancel:"Отменить заказ",rate:"Оцените сервис",courier:"Курьер",history:"История статусов",lang:"Язык",save:"Сохранить",min:"Минимальный заказ",other:"В корзине товары другого заведения. Очистить корзину?",about:"G'ijduvon Go быстро доставляет заказы по Гиждувану.",none:"Ничего не найдено",fill:"Заполните адрес и телефон",min_min:"мин.",items:"Состав",back:"Назад",hello:"Привет",retry:"Повторить",st_orders:"Заказов",st_done:"Доставлено",st_spent:"Потрачено",go_orders:"Мои заказы",go_orders_d:"История всех заказов",go_fav:"Избранное",go_fav_d:"Сохранённые места",closed_note:"Заведение сейчас закрыто. Заказы не принимаются.",min_left:"До минимального заказа ещё",cart_closed:"Заведение закрыто",rated:"Спасибо за оценку",welcome_overline:"ЧТО ЗАКАЖЕМ СЕГОДНЯ?",welcome_title1:"Любимые вкусы",welcome_title2:"совсем рядом.",welcome_desc:"Выберите заведение и оформите заказ.",choose_hint:"ВЫБЕРИТЕ И ЗАКАЖИТЕ",popular_places:"Популярные заведения",partner_count:"шт.",products_menu:"Меню блюд",products_label:"товаров",other_products:"Другое",unavailable:"Нет в наличии",empty_favorites:"Пока нет избранного",delivery_area:"Доставка по Гиждувану",empty_products:"Здесь пока нет товаров",checkout_label:"Состав заказа",delivery_details:"Данные доставки",catalog_label:"Каталог",add_cart:"В корзину",save_cart:"Обновить корзину",remove_item:"Убрать из корзины",recs:"Вам может понравиться",status:"Статус",free_short:"Бесплатно",cart_title:"Корзина",notifs:"Уведомления",no_notifs:"Пока нет уведомлений",clear_cart:"Очистить",more_q:"Нужно что-то ещё?",next:"Далее",checkout:"Оформление",delivery_h:"Доставка",when:"Когда?",asap:"Как можно скорее",up_to:"минут",free_delivery:"Доставка бесплатно",delivery_is:"Доставка",house:"Дом",entrance:"Подъезд",floor:"Этаж",intercom:"Домофон",order_note:"Комментарий к заказу",receiver_phone:"Телефон получателя",pay_type:"Способ оплаты",confirm:"Подтвердить",pick_zone:"Выберите зону доставки",clear_q:"Очистить корзину?"}};
+let lang=store.get('gg_lang')||(TG?.initDataUnsafe?.user?.language_code==='ru'?'ru':'uz');
+const t=k=>L[lang][k]||k, nm=p=>lang==='ru'&&p.name_ru?p.name_ru:p.name_uz;
+let cart={pid:null,pname:'',items:{}};
+try{const stored=JSON.parse(store.get('gg_cart','null'));if(stored&&typeof stored==='object'&&stored.items&&typeof stored.items==='object')cart=stored;}catch{store.del('gg_cart')}
+const S={zones:null,partners:null,kind:'all',q:'',me:null,idem:null,loc:null,form:null};
+let favPartners=[];try{favPartners=JSON.parse(store.get('gg_fav_partners','[]')).map(Number)}catch{favPartners=[]}
+const isFav=id=>favPartners.includes(Number(id));
+function toggleFav(id){id=Number(id);favPartners=isFav(id)?favPartners.filter(x=>x!==id):[...favPartners,id];store.set('gg_fav_partners',JSON.stringify(favPartners));tap()}
+const app=$('#app');let timer=null;
+const cnt=()=>Object.values(cart.items).reduce((a,i)=>a+i.qty,0), sum=()=>Object.values(cart.items).reduce((a,i)=>a+i.price*i.qty,0);
+const saveCart=()=>{store.set('gg_cart',JSON.stringify(cart));S.idem=null;tabs()};
+const go=h=>{location.hash=h};
+const KIND_IC={all:'grid',restaurant:'utensils',market:'basket',pharmacy:'cross',shop:'store',favorites:'heart'};
+const isCartHash=h=>h.startsWith('/cart')||h.startsWith('/checkout');
+function tabs(){const h=location.hash.slice(1)||'/';const cur=isCartHash(h)?'cart':h.startsWith('/o')?'orders':h.startsWith('/me')?'me':'home';
+ nav([{id:'home',icon:'home',label:t('home')},{id:'orders',icon:'list',label:t('orders')},{id:'cart',icon:'bag',label:t('cart'),n:cnt()},{id:'me',icon:'user',label:t('me')}],cur,id=>go(id==='home'?'/':'/'+id));}
+async function route(){clearInterval(timer);const [,a,b]=(location.hash.slice(1)||'/').split('/');tabs();window.scrollTo(0,0);
+ document.body.classList.toggle('nonav',a==='cart'||a==='checkout');app.classList.toggle('cart-pg',a==='cart');
+ setBack(a==='p'?()=>go('/'):a==='cart'?()=>go(cart.pid?'/p/'+cart.pid:'/'):a==='checkout'?()=>go('/cart'):a==='o'?()=>go('/orders'):null);
+ try{ if(!a)await home(); else if(a==='p')await partner(+b); else if(a==='cart')await cartView(); else if(a==='checkout')await checkoutView(); else if(a==='orders')await orders(); else if(a==='o')await orderView(+b); else if(a==='me')await profile(); else await home();}
+ catch(e){app.innerHTML=empty(errMsg(e),e.message==='network'?'refresh':'shield',`<button class="btn s" id="retry">${ic('refresh')} ${t('retry')}</button>`);$('#retry')&&($('#retry').onclick=route)}}
+addEventListener('hashchange',route);
+const back=h=>`<button class="ibtn" onclick="go('${h}')" aria-label="${t('back')}">${ic('back')}</button>`;
+const firstName=()=>S.me?.name?.split(' ')[0]||TG?.initDataUnsafe?.user?.first_name||'';
+
+/* ---------- sozlamalar (shesternya) ---------- */
+function langSeg(){return `<div class="seg" id="lg"><button data-l="uz" class="${lang==='uz'?'on':''}">${ic('globe')}<span>O'zbekcha</span></button><button data-l="ru" class="${lang==='ru'?'on':''}">${ic('globe')}<span>Русский</span></button></div>`}
+function bindLang(after){document.querySelectorAll('#lg [data-l]').forEach(b=>b.onclick=()=>{lang=b.dataset.l;store.set('gg_lang',lang);document.documentElement.lang=lang;tap();after()})}
+const themeLbl=()=>[t('auto'),t('light'),t('dark')];
+async function openSettings(){
+ if(!S.me){try{S.me=await api('/me')}catch(e){}}
+ const me=S.me||{};const hasLoc=me.lat!=null&&me.lon!=null;
+ const row=(f,cls,i,label,val)=>`<button class="menu-row" data-f="${f}"><span class="mi ${cls}">${ic(i)}</span><div class="mt-l"><b>${label}</b><span>${esc(val||'—')}</span></div>${ic('edit')}</button>`;
+ const b=sheet(`<h3>${t('settings')}</h3>
+  <div class="set-sec" style="margin-top:4px">${t('appearance')}</div>${themeSeg(themeLbl())}<div style="height:10px"></div>${langSeg()}
+  <div class="set-sec">${t('my_data')}</div>
+  <div class="menu" style="margin-bottom:4px">${row('name','','user',t('name'),me.name)}${row('phone','blue','phone',t('phone'),me.phone)}${row('addr','amber','home',t('address'),me.address)}${row('addr','rose','pin','GPS',hasLoc?t('loc_saved'):t('loc_none'))}</div>`);
+ bindTheme(b);
+ bindLang(()=>{b.remove();route();openSettings()});
+ b.querySelectorAll('[data-f]').forEach(r=>r.onclick=()=>{b.remove();openEdit(r.dataset.f,openSettings)});
+}
+async function openEdit(focus,after){
+ let me=S.me;try{me=S.me=await api('/me')}catch(e){if(!me)return toast(errMsg(e),'err')}
+ let ploc=me.lat!=null&&me.lon!=null?{lat:me.lat,lon:me.lon}:null;
+ const locTxt=()=>ploc?`${t('loc_saved')} · ${ploc.lat.toFixed(4)}, ${ploc.lon.toFixed(4)}`:t('loc_none');
+ const b=sheet(`<h3>${t('edit_profile')}</h3>
+  <label class="f"><span>${t('name')}</span><input class="inp" id="e-name" maxlength="120" autocomplete="name" value="${esc(me.name||'')}"></label>
+  <label class="f"><span>${t('phone')}</span><input class="inp" id="e-phone" type="tel" inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(me.phone||'')}"></label>
+  <label class="f"><span>${t('address')}</span><textarea class="inp" id="e-addr" maxlength="300" placeholder="${t('address_ph')}">${esc(me.address||'')}</textarea></label>
+  <div class="loc-line"><span class="mi">${ic('pin')}</span><div class="grow"><div class="b sm">${t('loc_add')}</div><div class="sub" id="e-loc">${esc(locTxt())}</div></div><button class="btn sec s" id="e-geo">${ic('pin')}</button></div>
+  <button class="btn block" id="e-save">${t('save')}</button>`);
+ if(focus)setTimeout(()=>$('#e-'+focus,b)?.focus(),250);
+ $('#e-geo',b).onclick=e=>{const btn=e.currentTarget;if(!navigator.geolocation)return toast(t('loc_error'),'err');btn.disabled=true;toast(t('loc_wait'));
+  navigator.geolocation.getCurrentPosition(p=>{ploc={lat:p.coords.latitude,lon:p.coords.longitude};$('#e-loc',b).textContent=locTxt();btn.disabled=false;haptic()},()=>{btn.disabled=false;toast(t('loc_error'),'err')},{enableHighAccuracy:true,timeout:12000,maximumAge:60000})};
+ $('#e-save',b).onclick=async e=>{const btn=e.currentTarget;const name=$('#e-name',b).value.trim(),phone=$('#e-phone',b).value.trim(),address=$('#e-addr',b).value.trim();
+  if(!name||phone.length<7)return toast(t('fill'),'err');btn.disabled=true;
+  try{await api('/me',{method:'PUT',body:{name,phone,address,lat:ploc?.lat??null,lon:ploc?.lon??null}});
+   S.me={...me,name,phone,address,lat:ploc?.lat??me.lat,lon:ploc?.lon??me.lon};
+   if(S.form){S.form.addr=address;S.form.phone=phone}if(ploc)S.loc=ploc;
+   b.remove();haptic();toast(t('profile_saved'),'ok');
+   if((location.hash.slice(1)||'/').startsWith('/me'))route();
+   if(after)after();
+  }catch(er){toast(errMsg(er),'err');btn.disabled=false}};
+}
+
+/* ---------- bosh sahifa ---------- */
+
+/* ---------- bildirishnomalar ---------- */
+const SEEN_KEY='gg_notif_seen';
+const seenId=()=>Number(store.get(SEEN_KEY,'0'))||0;
+async function refreshBell(){
+ try{const list=await api('/notifications');S.notifs=list;
+  const n=list.filter(x=>x.id>seenId()).length;const d=$('#bell-dot');
+  if(d){d.hidden=!n;d.textContent=n>9?'9+':n}
+ }catch(e){}
+}
+async function openNotifs(){
+ let list=S.notifs||[];
+ const b=sheet(`<h3>${t('notifs')}</h3><div id="nf-list">${skel(2)}</div>`);
+ try{list=S.notifs=await api('/notifications')}catch(e){}
+ const seen=seenId();
+ $('#nf-list',b).innerHTML=list.length?`<div class="menu" style="margin-bottom:4px">${list.map(x=>`<button class="menu-row" data-o="${x.order_id}"><span class="mi ${x.id>seen?'':'blue'}">${ic(STATUS_IC[x.status]||'bell')}</span><div class="mt-l"><b>${t('st_orders')} #${x.order_id} · ${esc(stLabel(x.status,lang))}</b><span>${x.note?esc(x.note)+' · ':''}${fdt(x.at)}</span></div>${x.id>seen?'<i class="gg-dot-s"></i>':ic('next')}</button>`).join('')}</div>`:empty(t('no_notifs'),'bell');
+ if(list.length)store.set(SEEN_KEY,String(Math.max(...list.map(x=>x.id))));
+ const d=$('#bell-dot');if(d)d.hidden=true;
+ b.querySelectorAll('[data-o]').forEach(r=>r.onclick=()=>{b.remove();go('/o/'+r.dataset.o)});
+}
+async function loadPartners(){try{S.partners=await api('/partners')}catch(e){if(!S.partners)throw e}}
+const themeIcon=()=>effectiveTheme()==='dark'?'sun':'moon';
+async function home(){
+ const hi=firstName();
+ app.innerHTML=`<div class="gg-home-head">
+   <div class="gg-brandline"><div class="gg-brand-mark"><img src="/static/logo.png?v=1" alt="G'ijduvon Go"></div><div class="grow"><div class="gg-eyebrow">G'IJDUVON · TEZKOR YETKAZISH</div><h1>G'ijduvon Go</h1></div>
+    <div class="gg-actions"><button class="gg-round-action" id="h-bell" aria-label="${t('notifs')}">${ic('bell')}<i class="gg-dot" id="bell-dot" hidden></i></button><button class="gg-round-action" id="h-theme" aria-label="${t('appearance')}">${ic(themeIcon())}</button><button class="gg-round-action" id="h-set" aria-label="${t('settings')}">${ic('gear')}</button></div></div>
+   <div class="gg-welcome"><div><span class="gg-overline">${hi?t('hello')+', '+esc(hi):t('welcome_overline')}</span><h2>${t('welcome_title1')}<br>${t('welcome_title2')}</h2><p>${t('welcome_desc')}</p></div><div class="gg-welcome-art" aria-hidden="true">${art('scooter')}</div></div>
+   <label class="gg-search">${ic('search')}<input id="home-search" type="search" placeholder="${t('search')}" autocomplete="off"></label>
+ </div>
+ <div class="gg-kind-wrap"><div class="gg-kinds" id="chips"></div></div>
+ <section class="gg-section"><div class="gg-section-head"><div><div class="gg-overline">${t('choose_hint')}</div><h2 id="partners-heading">${t('popular_places')}</h2></div><span class="gg-count" id="partners-count"></span></div><div id="list">${skel(3)}</div></section>
+ <div class="gg-home-foot">${ic('pin')} ${t('delivery_area')}</div>`;
+ $('#h-set').onclick=openSettings;
+ $('#h-bell').onclick=openNotifs;refreshBell();
+ $('#h-theme').onclick=e=>{setTheme(effectiveTheme()==='dark'?'light':'dark');tap();e.currentTarget.innerHTML=ic(themeIcon())};
+ const kinds=['all','restaurant','market','pharmacy','shop','favorites'];
+ const label=k=>k==='all'?t('all'):t(k);
+ const draw=()=>{
+  if(!$('#list'))return;
+  $('#chips').innerHTML=kinds.map(k=>`<button class="gg-kind ${S.kind===k?'on':''}" data-k="${k}">${ic(KIND_IC[k])}${esc(label(k))}</button>`).join('');
+  $('#chips').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{S.kind=b.dataset.k;tap();draw()});
+  const q=(S.q||'').trim().toLocaleLowerCase();
+  const rows=(S.partners||[]).filter(p=>(S.kind==='all'||(S.kind==='favorites'?isFav(p.id):p.kind===S.kind))&&(!q||`${p.name} ${p.description||''}`.toLocaleLowerCase().includes(q)));
+  $('#partners-heading').textContent=S.kind==='favorites'?t('favorites'):S.kind==='all'?t('popular_places'):t(S.kind);
+  $('#partners-count').textContent=`${rows.length} ${t('partner_count')}`;
+  $('#list').innerHTML=rows.length?rows.map(p=>`<article class="gg-partner-card ${p.is_open?'':'closed'}" data-p="${p.id}">
+    <div class="gg-partner-cover">${p.image_url?`<img src="${esc(p.image_url)}" loading="lazy" alt="${esc(p.name)}" onerror="phFix(this,'${p.kind}')">`:phHtml(p.kind)}
+      <span class="gg-kind-label">${ic(KIND_IC[p.kind]||'store')}${esc(t(p.kind)||'Hamkor')}</span><button class="gg-fav ${isFav(p.id)?'active':''}" data-fav="${p.id}" aria-label="${t('favorites')}">${ic('heart')}</button>
+    </div><div class="gg-partner-info"><div class="gg-partner-title"><h3>${esc(p.name)}</h3><span class="gg-status ${p.is_open?'open':'closed'}"><i></i>${p.is_open?t('open'):t('closed')}</span></div>
+      <p>${esc(p.description||t(p.kind))}</p><div class="gg-partner-meta"><span>G'ijduvon Go hamkori</span><b>${ic('next')}</b></div></div>
+   </article>`).join(''):empty(S.kind==='favorites'?t('empty_favorites'):t('none'),S.kind==='favorites'?'heart':'search');
+  $('#list').querySelectorAll('[data-p]').forEach(c=>c.onclick=()=>go('/p/'+c.dataset.p));
+  $('#list').querySelectorAll('[data-fav]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleFav(b.dataset.fav);draw();});
+ };
+ $('#home-search').value=S.q||'';
+ $('#home-search').oninput=e=>{S.q=e.target.value;draw()};
+ if(S.partners){draw();loadPartners().then(draw).catch(()=>{})}else{await loadPartners();draw()}
+ if(!S.me)api('/me').then(m=>{S.me=m;if(location.hash.slice(1)==='' ||location.hash.slice(1)==='/'){const o=$('.gg-welcome .gg-overline');if(o&&m.name)o.textContent=t('hello')+', '+m.name.split(' ')[0]}}).catch(()=>{});
+}
+
+/* ---------- hamkor menyusi ---------- */
+async function partner(id){
+ app.innerHTML=skel(3);
+ if(!S.partners||!S.partners.find(x=>x.id===id))await loadPartners();
+ const p=S.partners.find(x=>x.id===id);if(!p)return go('/');
+ const prods=await api('/partners/'+id+'/products');
+ const groups=[];const catMap=new Map();
+ prods.forEach(x=>{const key=(x.category||t('other_products')).trim()||t('other_products');if(!catMap.has(key)){catMap.set(key,[]);groups.push([key,catMap.get(key)])}catMap.get(key).push(x)});
+ const mine=()=>cart.pid===id;
+ const qty=x=>mine()?(cart.items[x.id]?.qty||0):0;
+
+ async function addItem(x,n=1){
+  if(!x||!x.is_available)return false;
+  if(!p.is_open){toast(t('cart_closed'),'err');return false}
+  if(cart.pid&&cart.pid!==id&&cnt()){if(!await ask(t('other')))return false;cart={pid:null,pname:'',items:{}}}
+  cart.pid=id;cart.pname=p.name;
+  const it=(cart.items[x.id]??={name_uz:x.name_uz,name_ru:x.name_ru,price:x.price,qty:0,image_url:x.image_url||''});it.qty+=n;saveCart();return true;
+ }
+ function openProduct(x){
+  if(!x)return;
+  const inCart=mine()&&cart.items[x.id]?true:false;let q=inCart?cart.items[x.id].qty:1;
+  const recs=prods.filter(y=>y.id!==x.id&&y.is_available).sort((a,b)=>(b.category!==x.category)-(a.category!==x.category)).slice(0,8);
+  const img=(r,cls)=>r.image_url?`<img src="${esc(r.image_url)}" loading="lazy" alt="${esc(nm(r))}" onerror="phFix(this,'${p.kind}')">`:phHtml(p.kind,cls);
+  const b=sheet(`<div class="pd-scroll"><div class="pd-photo">${img(x)}</div>
+    <div class="pd-body"><span class="pd-cat">${esc(x.category||p.name)}</span><h2>${esc(nm(x))}</h2>${x.description?`<p>${esc(x.description)}</p>`:''}</div>
+    ${recs.length?`<div class="pd-recs"><h3>${t('recs')}</h3><div class="pd-rail">${recs.map(r=>`<div class="pd-rec" data-rc="${r.id}"><div class="pd-rec-img">${img(r,'sm')}<div class="pd-rec-ctl" data-ctl="${r.id}"></div></div><b>${money(r.price)}</b><span>${esc(nm(r))}</span></div>`).join('')}</div></div>`:''}</div>
+    <div class="pd-bar"><div class="row between"><span class="pd-name">${esc(nm(x))}</span><b class="pd-price"></b></div>
+    <div class="pd-actions"><div class="pd-step"><button class="pd-m" aria-label="−">${ic('minus')}</button><b class="pd-q"></b><button class="pd-p" aria-label="+">${ic('plus')}</button></div><button class="btn block pd-go"></button></div></div>`);
+  b.firstElementChild.classList.add('pd-sheet');
+  const go=$('.pd-go',b);
+  const others=()=>mine()?Object.entries(cart.items).filter(([id])=>+id!==x.id).reduce((a,[,i])=>a+i.price*i.qty,0):0;
+  const upd=()=>{const tot=others()+x.price*q;$('.pd-q',b).textContent=q;$('.pd-price',b).textContent=money(tot);go.classList.toggle('rm',q===0);
+   if(!x.is_available){go.disabled=true;go.textContent=t('unavailable')}
+   else go.textContent=q===0?t('remove_item'):(inCart?t('save_cart'):t('add_cart'))+' · '+money(tot)};
+  $('.pd-m',b).onclick=()=>{if(q>(inCart?0:1)){q--;tap();upd()}};
+  $('.pd-p',b).onclick=()=>{if(q<99){q++;tap();upd()}};
+  go.onclick=async()=>{
+   if(inCart){if(q===0){delete cart.items[x.id];if(!cnt())cart={pid:null,pname:'',items:{}}}else cart.items[x.id].qty=q;saveCart();b.remove();draw();haptic();return}
+   if(await addItem(x,q)){b.remove();draw();haptic()}};
+  const recQty=id=>mine()?(cart.items[id]?.qty||0):0;
+  const drawRec=id=>{const el=$('[data-ctl="'+id+'"]',b);if(!el)return;const n=recQty(id);
+   el.innerHTML=n?`<div class="pd-rec-step"><button data-rm="${id}" aria-label="−">${ic('minus')}</button><b>${n}</b><button data-ra="${id}" aria-label="+">${ic('plus')}</button></div>`:`<button class="pd-rec-add" data-ra="${id}" aria-label="${t('add')}">${ic('plus')}</button>`;
+   el.querySelectorAll('[data-ra]').forEach(btn=>btn.onclick=async e=>{e.stopPropagation();const r=prods.find(y=>y.id==id);if(await addItem(r)){tap();drawRec(id);upd();draw()}});
+   el.querySelectorAll('[data-rm]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const it=cart.items[id];if(!it)return;if(--it.qty<=0)delete cart.items[id];if(!cnt())cart={pid:null,pname:'',items:{}};saveCart();tap();drawRec(id);upd();draw()});
+  };
+  recs.forEach(r=>drawRec(r.id));
+  b.querySelectorAll('[data-rc]').forEach(c=>c.onclick=()=>{b.remove();openProduct(prods.find(y=>y.id==c.dataset.rc))});
+  upd();
+ }
+ const draw=()=>{
+  const y=window.scrollY;
+  app.innerHTML=`<div class="gg-partner-page">
+   <div class="gg-menu-cover">${p.image_url?`<img src="${esc(p.image_url)}" alt="${esc(p.name)}" onerror="phFix(this,'${p.kind}')">`:phHtml(p.kind)}<div class="gg-cover-top"><button class="gg-cover-btn" id="partner-back" aria-label="${t('back')}">${ic('back')}</button><button class="gg-cover-btn ${isFav(id)?'active':''}" id="partner-fav" aria-label="${t('favorites')}">${ic('heart')}</button></div></div>
+   <div class="gg-menu-intro"><div class="gg-menu-title-row"><div><h1>${esc(p.name)}</h1><p>${esc(p.description||'')}</p></div><span class="gg-status ${p.is_open?'open':'closed'}"><i></i>${p.is_open?t('open'):t('closed')}</span></div><div class="gg-menu-subline">${ic(KIND_IC[p.kind]||'store')}<span>${p.kind==='restaurant'?t('products_menu'):p.kind==='market'?t('market'):t('catalog_label')}</span><span class="gg-meta-dot"></span><span>${prods.length} ${t('products_label')}</span></div></div>
+   ${p.is_open?'':`<div class="gg-closed-note">${ic('clock')}<span>${t('closed_note')}</span></div>`}
+   ${groups.length>1?`<div class="gg-menu-cats" id="menu-cats">${groups.map(([c],i)=>`<button class="gg-menu-cat ${i===0?'on':''}" data-cat="${i}">${esc(c)}</button>`).join('')}</div>`:''}
+   <div class="gg-menu-groups">${groups.length?groups.map(([c,xs],gi)=>`<section class="gg-product-section" id="product-cat-${gi}"><div class="gg-product-heading"><h2>${esc(c)}</h2><span>${xs.length} ${t('products_label')}</span></div><div class="gg-product-grid">${xs.map(x=>`<article class="gg-product-card ${x.is_available?'':'unavailable'}" data-pr="${x.id}">
+      <div class="gg-product-photo">${x.image_url?`<img src="${esc(x.image_url)}" loading="lazy" alt="${esc(nm(x))}" onerror="phFix(this,'${p.kind}')">`:phHtml(p.kind)}
+       ${!x.is_available?`<span class="gg-unavailable-tag">${t('unavailable')}</span>`:''}
+       ${x.is_available?(qty(x)?`<div class="gg-product-stepper"><button data-m="${x.id}" aria-label="−">${ic('minus')}</button><b>${qty(x)}</b><button data-a="${x.id}" aria-label="+">${ic('plus')}</button></div>`:`<button class="gg-product-add" data-a="${x.id}" aria-label="${t('add')}">${ic('plus')}</button>`):''}</div>
+      <div class="gg-product-info"><h3>${esc(nm(x))}</h3>${x.description?`<p>${esc(x.description)}</p>`:''}<strong>${money(x.price)}</strong></div>
+     </article>`).join('')}</div></section>`).join(''):empty(t('empty_products'),'box')}</div>
+   </div>`+
+   (mine()&&cnt()?`<div class="gg-cart-float"><button class="gg-cart-float-btn" id="open-cart"><span class="gg-cart-count">${cnt()}</span><span class="grow">${t('viewcart')}</span><b>${money(sum())}</b>${ic('next')}</button></div>`:'');
+  window.scrollTo(0,y);
+  $('#partner-back').onclick=()=>go('/');
+  $('#partner-fav').onclick=()=>{toggleFav(id);draw()};
+  $('#open-cart')&&($('#open-cart').onclick=()=>go('/cart'));
+  app.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{$('#product-cat-'+b.dataset.cat)?.scrollIntoView({behavior:'smooth',block:'start'});$('#menu-cats').querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('on',x===b))});
+  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const x=prods.find(y=>y.id==b.dataset.a);if(await addItem(x)){draw();tap()}});
+  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=e=>{e.stopPropagation();const it=cart.items[b.dataset.m];if(!it)return;if(--it.qty<=0)delete cart.items[b.dataset.m];if(!cnt())cart={pid:null,pname:'',items:{}};saveCart();draw();tap()});
+  app.querySelectorAll('[data-pr]').forEach(c=>c.onclick=()=>openProduct(prods.find(y=>y.id==c.dataset.pr)));
+ };
+ draw();
+}
+
+/* ---------- savatcha + rasmiylashtirish ---------- */
+async function prep(){
+ const [zones,me]=await Promise.all([api('/zones'),S.me?Promise.resolve(S.me):api('/me')]);S.me=me;S.zones=zones;
+ S.form??={zone:zones[0]?.id,addr:me.address||'',house:'',ent:'',floor:'',intercom:'',phone:me.phone||'',note:''};
+ S.loc??=(me.lat!=null&&me.lon!=null?{lat:me.lat,lon:me.lon}:null);
+ if(!S.partners)try{await loadPartners()}catch(e){}
+}
+const curZone=()=>(S.zones||[]).find(x=>x.id==S.form.zone)||(S.zones||[])[0];
+const coTop=(title,h,extra='')=>`<div class="co-top"><button class="co-back" onclick="go('${h}')" aria-label="${t('back')}">${ic('back')}</button><span class="co-title">${esc(title)}</span>${extra}</div>`;
+const cartState=()=>{const z=curZone(),fee=z?z.fee:0,s=sum();const pr=(S.partners||[]).find(x=>x.id===cart.pid);
+ return {z,fee,s,closed:!!(pr&&!pr.is_open),short:!!(z&&z.min_order&&s<z.min_order)}};
+const imgOrArt=(x,kind)=>x.image_url?`<img src="${esc(x.image_url)}" loading="lazy" alt="" onerror="phFix(this,'${kind}')">`:phHtml(kind,'sm');
+
+async function cartView(){
+ if(!cnt()){app.innerHTML=coTop(t('cart_title'),'/')+empty(t('empty_cart'),'bag',`<button class="btn s" onclick="go('/')">${ic('home')} ${t('home')}</button>`);return}
+ app.innerHTML=coTop(t('cart_title'),'/')+skel(3);
+ const [prods]=await Promise.all([api('/partners/'+cart.pid+'/products').catch(()=>[]),prep()]);
+ const pr=(S.partners||[]).find(x=>x.id===cart.pid);const kind=pr?.kind||'restaurant';
+ const draw=()=>{
+  if(!cnt()){cart={pid:null,pname:'',items:{}};saveCart();return route()}
+  const {fee,s,closed,short,z}=cartState();
+  const recs=prods.filter(x=>x.is_available&&!cart.items[x.id]).slice(0,9);
+  app.innerHTML=coTop(t('cart_title'),cart.pid?'/p/'+cart.pid:'/')+
+  `<div class="ct-list">`+Object.entries(cart.items).map(([id,i])=>`<div class="ct-item"><div class="ct-img">${imgOrArt(i,kind)}</div><div class="grow"><div class="ct-name">${esc(lang==='ru'&&i.name_ru?i.name_ru:i.name_uz)}</div><div class="ct-price">${money(i.price*i.qty)}</div></div><div class="ct-step"><button data-m="${id}" aria-label="−">${ic('minus')}</button><b>${i.qty}</b><button data-a="${id}" aria-label="+">${ic('plus')}</button></div></div>`).join('')+`</div>`+
+  (recs.length?`<h2 class="co-h2">${t('more_q')}</h2><div class="ct-recs">${recs.map(x=>`<div class="ct-rec"><div class="ct-rec-img">${imgOrArt(x,kind)}<button class="ct-rec-add" data-ra="${x.id}" aria-label="${t('add')}">${ic('plus')}</button></div><b>${money(x.price)}</b><span>${esc(nm(x))}</span></div>`).join('')}</div>`:'')+
+  `<div class="co-bar cart-bar"><div class="co-note${closed||short?' warn':''}"><span class="co-note-ic">${ic(closed?'clock':short?'wallet':'truck')}</span><span>${closed?t('closed_note'):short?`${t('min_left')} ${money(z.min_order-s)}`:fee?`${t('delivery_is')}: ${money(fee)}`:t('free_delivery')}</span></div><button class="co-cta" id="next" ${closed||short?'disabled':''}>${t('next')} • ${money(s)}</button></div>`;
+  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{cart.items[b.dataset.a].qty++;saveCart();draw();tap()});
+  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const it=cart.items[b.dataset.m];if(--it.qty<=0)delete cart.items[b.dataset.m];saveCart();draw();tap()});
+  app.querySelectorAll('[data-ra]').forEach(b=>b.onclick=()=>{const x=prods.find(y=>y.id==b.dataset.ra);if(!x)return;cart.items[x.id]={name_uz:x.name_uz,name_ru:x.name_ru,price:x.price,qty:1,image_url:x.image_url||''};saveCart();draw();tap()});
+  $('#next').onclick=()=>go('/checkout');
+ };draw();
+}
+
+async function checkoutView(){
+ if(!cnt())return go('/cart');
+ app.innerHTML=coTop(t('checkout'),'/cart')+skel(4);await prep();
+ const draw=()=>{
+  const {fee,s,closed,short,z}=cartState(),f=S.form;
+  app.innerHTML=coTop(t('checkout'),'/cart')+`<h1 class="co-h1">${t('delivery_h')}</h1>
+  ${S.zones.length>1?`<button class="co-row tap" id="zone"><span class="co-ic">${ic('map')}</span><div class="grow"><small>${t('zone')}</small><div class="co-val">${esc(z?.name||'')} <i>•</i> ${fee?money(fee):t('free_delivery')}</div></div>${ic('next')}</button>`:''}
+  <div class="co-row"><span class="co-ic">${ic('pin')}</span><div class="grow"><small>${t('address')}</small><input class="co-in" id="addr" maxlength="200" placeholder="${t('address_ph')}" autocomplete="street-address" value="${esc(f.addr)}"></div><button class="co-loc ${S.loc?'on':''}" id="loc" aria-label="${t('loc')}">${ic('pin')}</button></div>
+  <div class="co-grid4">${[['house','house'],['ent','entrance'],['floor','floor'],['intercom','intercom']].map(([k,l])=>`<label class="u-f"><input id="f-${k}" maxlength="12" placeholder=" " value="${esc(f[k])}"><span>${t(l)}</span></label>`).join('')}</div>
+  <div class="co-row"><span class="co-ic">${ic('chat')}</span><div class="grow"><input class="co-in big" id="note" maxlength="250" placeholder="${t('order_note')}" value="${esc(f.note)}"></div></div>
+  <div class="co-row"><span class="co-ic">${ic('phone')}</span><div class="grow"><small>${t('receiver_phone')}</small><input class="co-in" id="phone" type="tel" inputmode="tel" maxlength="20" placeholder="+998" value="${esc(f.phone)}"></div></div>
+  <h2 class="co-h2">${t('pay_type')}</h2><div class="pay-row"><div class="pay on">${ic('cash')}<span>${t('cash')}</span></div></div>
+  <h2 class="co-h2">${t('total')}</h2><div class="co-sum"><div class="row between"><span>${t('subtotal')}</span><span>${money(s)}</span></div><div class="row between"><span>${t('delivery')}</span><span>${fee?money(fee):t('free_delivery')}</span></div></div>
+  <div class="co-bar split">${closed||short?`<div class="co-note warn full"><span class="co-note-ic">${ic(closed?'clock':'wallet')}</span><span>${closed?t('closed_note'):`${t('min_left')} ${money(z.min_order-s)}`}</span></div>`:''}
+   <div class="co-bar-row"><div class="co-total"><small>${t('total')}</small><b>${money(s+fee)}</b></div><button class="co-cta" id="go" ${closed||short?'disabled':''}>${t('confirm')}</button></div></div>`;
+  const keep=()=>{f.addr=$('#addr').value;f.house=$('#f-house').value;f.ent=$('#f-ent').value;f.floor=$('#f-floor').value;f.intercom=$('#f-intercom').value;f.note=$('#note').value;f.phone=$('#phone').value};
+  app.querySelectorAll('input').forEach(i=>i.addEventListener('input',keep));
+  $('#zone')&&($('#zone').onclick=()=>{keep();const b=sheet(`<h3>${t('pick_zone')}</h3><div class="menu" style="margin-bottom:0">${S.zones.map(x=>`<button class="menu-row" data-z="${x.id}"><span class="mi">${ic('map')}</span><div class="mt-l"><b>${esc(x.name)}</b><span>${x.fee?money(x.fee):t('free_delivery')} · ~${x.eta_minutes} ${t('min_min')}${x.min_order?` · ${t('min')} ${money(x.min_order)}`:''}</span></div>${x.id==f.zone?ic('check'):''}</button>`).join('')}</div>`);
+   b.querySelectorAll('[data-z]').forEach(r=>r.onclick=()=>{f.zone=+r.dataset.z;S.idem=null;b.remove();draw()})});
+  $('#loc').onclick=()=>{keep();if(!navigator.geolocation)return toast(t('loc_error'),'err');toast(t('loc_wait'));
+   navigator.geolocation.getCurrentPosition(p=>{S.loc={lat:p.coords.latitude,lon:p.coords.longitude};draw();haptic();toast(t('loc_ok'),'ok')},()=>toast(t('loc_error'),'err'),{enableHighAccuracy:true,timeout:12000})};
+  $('#go').onclick=async e=>{keep();
+   if(f.addr.trim().length<5||f.phone.trim().length<7)return toast(t('fill'),'err');
+   const extra=[['house','house'],['ent','entrance'],['floor','floor'],['intercom','intercom']].filter(([k])=>f[k].trim()).map(([k,l])=>`${t(l)}: ${f[k].trim()}`);
+   const address=[f.addr.trim(),...extra].join(', ').slice(0,300);
+   const btn=e.currentTarget;btn.disabled=true;S.idem??=crypto.randomUUID();
+   try{const o=await api('/orders',{method:'POST',headers:{'Idempotency-Key':S.idem},body:{partner_id:cart.pid,zone_id:+f.zone,items:Object.entries(cart.items).map(([id,i])=>({product_id:+id,qty:i.qty})),address_text:address,phone:f.phone.trim(),note:f.note.trim(),payment_method:'cash',lat:S.loc?.lat??null,lon:S.loc?.lon??null}});
+    cart={pid:null,pname:'',items:{}};saveCart();S.me={...S.me,address:f.addr.trim(),phone:f.phone.trim()};S.form=null;S.idem=null;haptic();toast(t('sent'),'ok');go('/o/'+o.id)}
+   catch(er){toast(errMsg(er),'err');btn.disabled=false}};
+ };draw();
+}
+
+/* ---------- buyurtmalar ---------- */
+async function orders(){
+ let last='';
+ const draw=async()=>{const rows=await api('/orders');const sig=JSON.stringify(rows.map(o=>[o.id,o.status]));if(sig===last)return;last=sig;
+  app.innerHTML=`<div class="top"><h1>${t('orders')}</h1></div>`+(rows.length?rows.map(o=>`<div class="ord-card" data-o="${o.id}"><div class="row between"><span class="b">#${o.id} · ${esc(o.partner.name)}</span>${badge(o.status,lang)}</div><div class="row between sm mute" style="margin-top:8px"><span>${ic('clock')} ${fdt(o.created_at)}</span><span class="b" style="color:var(--text)">${money(o.grand_total)}</span></div></div>`).join(''):empty(t('empty_orders'),'list',`<button class="btn s" onclick="go('/')">${ic('home')} ${t('home')}</button>`));
+  app.querySelectorAll('[data-o]').forEach(c=>c.onclick=()=>go('/o/'+c.dataset.o));};
+ app.innerHTML=skel();await draw();timer=setInterval(()=>draw().catch(()=>{}),10000);
+}
+const FLOW=['NEW','ACCEPTED','PREPARING','READY_FOR_PICKUP','COURIER_ASSIGNED','PICKED_UP','DELIVERED'];
+async function orderView(id){
+ let last='';
+ const draw=async()=>{const o=await api('/orders/'+id);const sig=JSON.stringify(o);if(sig===last)return;last=sig;const i=FLOW.indexOf(o.status);
+  const bad=['CANCELLED','REJECTED','DELIVERY_FAILED','REFUNDED'].includes(o.status);
+  const done=o.status==='DELIVERED';
+  const cur=bad||done?'':'cur';
+  app.innerHTML=`<div class="od-top">${back('/orders')}<div class="grow"><div class="od-title">${t('st_orders')} #${o.id}</div><div class="od-sub">${esc(o.partner.name)} · ${fdt(o.created_at)}</div></div></div><div class="od">`+
+  `<div class="od-hero ${bad?'bad':done?'ok':''}"><div class="od-hero-ic">${ic(STATUS_IC[o.status]||'clock')}</div><div class="od-hero-t"><small>${t('status')}</small><b>${esc(stLabel(o.status,lang))}</b></div><div class="od-hero-sum">${money(o.grand_total)}</div>`+
+  (i>=0?`<div class="od-steps">${FLOW.map((k,n)=>`<span class="od-st ${n<i?'done':n===i?(done?'done':'now'):''}">${n<i||(n===i&&done)?ic('check'):ic(STATUS_IC[k]||'clock')}</span>${n<6?`<i class="od-ln ${n<i?'done':''}"></i>`:''}`).join('')}</div>`:'')+`</div>`+
+  `<div class="od-card"><div class="od-h">${ic('bag')}<span>${t('items')}</span></div>${o.items.map(x=>`<div class="od-it"><span class="od-q">${x.qty}×</span><span class="od-n">${esc(lang==='ru'&&x.name_ru?x.name_ru:x.name_uz)}</span><b>${money(x.total)}</b></div>`).join('')}
+   <div class="od-sum"><div><span>${t('subtotal')}</span><span>${money(o.subtotal)}</span></div><div><span>${t('delivery')}</span><span>${o.delivery_fee?money(o.delivery_fee):t('free_short')}</span></div><div class="tot"><span>${t('total')}</span><b>${money(o.grand_total)}</b></div></div></div>`+
+  `<div class="od-card"><div class="od-info"><span class="od-ic">${ic('pin')}</span><div><small>${t('address')}</small><b>${esc(o.address_text)}</b></div></div>`+
+  (o.courier?`<div class="od-info"><span class="od-ic">${ic('truck')}</span><div class="grow"><small>${t('courier')}</small><b>${esc(o.courier.name)}</b></div><a class="od-call" href="tel:${esc(o.courier.phone)}" aria-label="${esc(o.courier.phone)}">${ic('phone')}</a></div>`:'')+
+  `<div class="od-info"><span class="od-ic">${ic('cash')}</span><div><small>${t('pay')}</small><b>${o.payment_method==='cash'?t('cash'):t('card_courier')}</b></div></div></div>`+
+  `<div class="od-card"><div class="od-h">${ic('clock')}<span>${t('history')}</span></div><div class="od-tl">${[...o.history].reverse().map((h,n)=>`<div class="od-ev ${n===0?'last':''}"><span class="od-dot">${ic(STATUS_IC[h.new]||'clock')}</span><div><b>${esc(stLabel(h.new,lang))}</b><small>${fdt(h.at)}${h.note?' · '+esc(h.note):''}</small></div></div>`).join('')}</div></div>`+
+  (o.next.includes('CANCELLED')?`<button class="od-cancel" id="cx">${ic('close')} ${t('cancel')}</button>`:'')+
+  (o.status==='DELIVERED'&&!o.rating?`<div class="od-card"><div class="od-h">${ic('star')}<span>${t('rate')}</span></div><div class="stars" id="stars">${[1,2,3,4,5].map(n=>`<button data-r="${n}" aria-label="${n}">${ic('star')}</button>`).join('')}</div></div>`:o.rating?`<div class="od-card od-rated"><span class="row-stars">${Array(o.rating).fill(ic('star')).join('')}</span><span class="mute">${o.rating}/5</span></div>`:'')+`</div>`;
+  $('#cx')&&($('#cx').onclick=async()=>{if(await ask(t('cancel')+'?')){try{await api('/orders/'+id+'/cancel',{method:'POST'});last='';draw()}catch(e){toast(errMsg(e),'err')}}});
+  const stars=app.querySelectorAll('[data-r]');
+  stars.forEach(b=>{b.onmouseenter=()=>{};b.onclick=async()=>{const n=+b.dataset.r;stars.forEach(x=>x.classList.toggle('on',+x.dataset.r<=n));try{await api('/orders/'+id+'/review',{method:'POST',body:{rating:n}});haptic();toast(t('rated'),'ok');last='';draw()}catch(e){toast(errMsg(e),'err')}}});
+ };
+ app.innerHTML=skel();await draw();timer=setInterval(()=>draw().catch(()=>{}),8000);
+}
+
+/* ---------- zamonaviy profil ---------- */
+async function profile(){
+ const me=S.me=await api('/me');const photo=TG?.initDataUnsafe?.user?.photo_url||'';const st=me.stats||{orders:0,delivered:0,spent:0};
+ app.innerHTML=`<div class="pad" style="padding-top:16px">
+  <div class="hero"><div class="hero-row"><div class="hero-av">${photo?`<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span>${esc(initials(me.name))}</span></div>
+   <div class="grow"><h1>${esc(me.name||'—')}</h1><div class="sub">${esc(me.phone||t('profile_desc'))}</div></div>
+   <button class="hero-btn" id="p-edit" aria-label="${t('edit_profile')}">${ic('edit')}</button><button class="hero-btn" id="p-set" aria-label="${t('settings')}">${ic('gear')}</button></div>
+   <div class="hero-foot"><span>TELEGRAM ID</span><b>${me.id}</b></div></div>
+  <div class="stats3"><div class="stat">${ic('list')}<b>${st.orders}</b><span>${t('st_orders')}</span></div><div class="stat">${ic('check')}<b>${st.delivered}</b><span>${t('st_done')}</span></div></div>
+  <div class="set-sec">${t('app_section')}</div>
+  <div class="menu">
+   <button class="menu-row" id="p-ord"><span class="mi">${ic('list')}</span><div class="mt-l"><b>${t('go_orders')}</b><span>${t('go_orders_d')}</span></div>${ic('next')}</button>
+   <button class="menu-row" id="p-fav"><span class="mi rose">${ic('heart')}</span><div class="mt-l"><b>${t('go_fav')}</b><span>${favPartners.length} · ${t('go_fav_d')}</span></div>${ic('next')}</button>
+   <button class="menu-row" id="p-set2"><span class="mi amber">${ic('gear')}</span><div class="mt-l"><b>${t('settings')}</b><span>${t('appearance')} · ${t('lang')} · ${t('my_data')}</span></div>${ic('next')}</button>
+  </div>
+  <p class="sub" style="text-align:center;margin-top:18px">${t('about')}</p></div>`;
+ $('#p-set').onclick=openSettings;$('#p-set2').onclick=openSettings;$('#p-edit').onclick=()=>openEdit();
+ $('#p-ord').onclick=()=>go('/orders');
+ $('#p-fav').onclick=()=>{S.kind='favorites';go('/')};
+}
+route();
+</script></body></html>
