@@ -78,3 +78,4 @@ Onlayn to'lov webhooklari, avtomatik kuryer taqsimoti, jonli GPS kuzatuvi, WebSo
 - Parol PBKDF2 bilan saqlanadi; sessiya tokenlari hash qilib saqlanadi; noto'g'ri urinishlar cheklanadi (429).
 - Parol o'zgarsa yoki hisob o'chirilsa/bloklansa, eski sessiyalar bekor bo'ladi.
 - Telegram ichida kirilsa, bot xabarnomalari uchun Telegram ID avtomatik bog'lanadi (ixtiyoriy).
+- Admin menyu: mahsulotlar ixcham qatorlar (rasm, nom, narx, yoqish/tahrirlash/o'chirish) ko'rinishida.

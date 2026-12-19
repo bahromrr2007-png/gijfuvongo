@@ -489,3 +489,20 @@ body.nonav[data-app=user] #app,[data-app=user] body.nonav #app{padding-bottom:ca
 .lg h1{font-size:26px;letter-spacing:-.04em}.lg .f{text-align:left}
 .lg-pw{position:relative}.lg-pw .inp{padding-right:52px}.lg-pw .ibtn{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:40px;height:40px}
 .lg .btn{min-height:54px;border-radius:99px;font-size:16px}
+
+/* admin menyu ro'yxati */
+[data-app=admin] .mp-stat{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin:4px 2px 2px}
+[data-app=admin] .mp-stat b{color:var(--fg,inherit);font-weight:700}
+[data-app=admin] .mp-on b{color:var(--acc-t,var(--acc))}
+[data-app=admin] .mp-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+[data-app=admin] .mp-row{display:flex;align-items:center;gap:12px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:18px;transition:opacity .15s}
+[data-app=admin] .mp-row.off{opacity:.55}
+[data-app=admin] .mp-th{flex:0 0 56px;width:56px;height:56px;border-radius:14px;overflow:hidden;background:var(--acc-bg);display:grid;place-items:center}
+[data-app=admin] .mp-th img{width:100%;height:100%;object-fit:cover;display:block}
+[data-app=admin] .mp-th svg{width:30px;height:30px}
+[data-app=admin] .mp-info{flex:1;min-width:0}
+[data-app=admin] .mp-n{font-weight:650;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-app=admin] .mp-p{font-size:13px;color:var(--mute);margin-top:2px}
+[data-app=admin] .mp-act{display:flex;align-items:center;gap:6px;flex:none}
+[data-app=admin] .mp-act .ibtn{width:36px;height:36px;border-radius:12px}
+@media(max-width:360px){[data-app=admin] .mp-th{flex-basis:46px;width:46px;height:46px}[data-app=admin] .mp-act{gap:4px}}
