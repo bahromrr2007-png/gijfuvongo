@@ -4,6 +4,27 @@ from .db import Order, now
 
 TZ_OFFSET = timedelta(hours=5)  # Asia/Tashkent (UTC+5, yozgi vaqt yo'q)
 
+def uz_now():
+    """Hozirgi O'zbekiston vaqti (naive)."""
+    return now() + TZ_OFFSET
+
+
+def hours_ok(open_t: str, close_t: str, at=None) -> bool:
+    """Ish vaqti ichidami? HH:MM, O'zbekiston vaqti. Yarim tundan o'tadigan jadval (22:00-02:00) va 24 soat (ochilish == yopilish) qo'llab-quvvatlanadi."""
+    t = (at or uz_now()).strftime("%H:%M")
+    open_t, close_t = open_t or "09:00", close_t or "23:00"
+    if open_t == close_t:
+        return True
+    if open_t < close_t:
+        return open_t <= t < close_t
+    return t >= open_t or t < close_t
+
+
+def partner_open(p) -> bool:
+    """Hamkor hozir buyurtma qabul qiladimi: qo'lda yoqilgan VA ish vaqti ichida."""
+    return bool(p.is_open) and hours_ok(p.open_time, p.close_time)
+
+
 # eski holat -> {yangi holat: ruxsat etilgan aktorlar}
 TRANSITIONS = {
     "NEW": {"ACCEPTED": {"partner", "admin"}, "REJECTED": {"partner", "admin"}, "CANCELLED": {"customer", "admin"}},

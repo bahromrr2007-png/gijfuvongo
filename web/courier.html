@@ -1,12 +1,13 @@
-<!doctype html><html lang="uz" data-app="courier"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><script>try{var m=localStorage.getItem("gg_theme")||"auto";document.documentElement.dataset.theme=(m==="dark"||(m==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches))?"dark":"light"}catch(e){}</script><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/common.css?v=21"><title>G'ijduvon Go · Kuryer</title></head>
-<body><div id="app"></div><nav class="nav" id="nav"></nav><script src="/static/common.js?v=21"></script>
+<!doctype html><html lang="uz" data-app="courier"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><script>try{var m=localStorage.getItem("gg_theme")||"auto";document.documentElement.dataset.theme=(m==="dark"||(m==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches))?"dark":"light"}catch(e){}</script><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/common.css?v=24"><title>G'ijduvon Go · Kuryer</title></head>
+<body><div id="app"></div><nav class="nav" id="nav"></nav><script src="/static/common.js?v=24"></script>
 <script>
 const app=$('#app');const S={tab:'active',orders:[],me:null};let timer;
 const STS={COURIER_ASSIGNED:'Tayinlangan',PICKED_UP:"Yo'lda"};
 function tabs(){
  nav([{id:'active',icon:'truck',label:'Aktiv'},{id:'done',icon:'check',label:'Bajarilgan'}],S.tab,id=>{S.tab=id;show()});}
 async function boot(){
- try{S.me=await api('/courier/me')}catch(e){app.innerHTML=empty(errMsg(e)+". Administratorga Telegram ID raqamingizni yuboring.",'shield');return}
+ if(!getToken())return loginScreen('Kuryer paneli',boot);
+ try{S.me=await api('/courier/me')}catch(e){app.innerHTML=empty(errMsg(e),'shield');return}
  await loadOrders();show();timer=setInterval(poll,10000);
 }
 async function loadOrders(){S.orders=await api('/courier/orders')}
@@ -39,11 +40,12 @@ async function deliver(id){
 
 function doneView(){
  const rows=S.orders.filter(o=>['DELIVERED','DELIVERY_FAILED'].includes(o.status));
- app.innerHTML=`<div class="top"><h1>Bajarilgan</h1></div>`+
+ app.innerHTML=`<div class="top"><h1>Bajarilgan</h1><button class="btn s sec" id="out">Chiqish</button></div>`+
  (rows.length?rows.map(o=>`<div class="card"><div class="row between"><span class="b">#${o.id}</span>${badge(o.status)}</div>
   <div class="sub">${fdt(o.created_at)}</div>
   <div class="row"><span class="mute">Jami:</span><span>${money(o.grand_total)}</span></div>
   </div>`).join(''):empty('Bajarilgan buyurtmalar yo\'q','check'));
+ $('#out').onclick=async()=>{if(await ask("Paneldan chiqilsinmi? Qayta kirish uchun login va parol kerak bo'ladi."))logout()};
 }
 boot();
 </script></body></html>

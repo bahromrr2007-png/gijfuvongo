@@ -1,13 +1,13 @@
-<!doctype html><html lang="uz" data-app="admin"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><script>try{var m=localStorage.getItem("gg_theme")||"auto";document.documentElement.dataset.theme=(m==="dark"||(m==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches))?"dark":"light"}catch(e){}</script><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/common.css?v=21"><title>G'ijduvon Go · Admin</title></head>
-<body><div id="app"></div><nav class="nav" id="nav"></nav><script src="/static/common.js?v=21"></script>
+<!doctype html><html lang="uz" data-app="admin"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><script>try{var m=localStorage.getItem("gg_theme")||"auto";document.documentElement.dataset.theme=(m==="dark"||(m==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches))?"dark":"light"}catch(e){}</script><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/common.css?v=24"><title>G'ijduvon Go · Admin</title></head>
+<body><div id="app"></div><nav class="nav" id="nav"></nav><script src="/static/common.js?v=24"></script>
 <script>
 const app=$('#app');const S={tab:'dash',flt:'',q:'',pid:'',cq:'',mp:null,mq:''};let timer;
 const KINDS=[['restaurant','Restoran'],['market','Market'],['pharmacy','Dorixona'],['shop',"Do'kon"]];
 const RES={
- partners:{title:'Hamkorlar',fields:[{k:'name',label:'Nomi'},{k:'kind',label:'Turi',type:'select',options:KINDS},{k:'description',label:'Tavsif'},{k:'phone',label:'Telefon'},{k:'image_data',label:'Hamkor rasmi',type:'image'},{k:'owner_tg_id',label:'Operator Telegram ID',type:'number',ph:'Hamkor botdagi /id'},{k:'commission',label:'Komissiya %',type:'number',def:7},{k:'is_open',label:'Hozir ochiq',type:'checkbox'},{k:'is_active',label:'Faol',type:'checkbox'}],
-  row:x=>`<div class="b">${esc(x.name)}</div><div class="sub">${(KINDS.find(k=>k[0]===x.kind)||[])[1]||x.kind} · ${x.commission}% · ${x.owner_tg_id?'ID '+x.owner_tg_id:'operator ulanmagan'}</div>`},
- couriers:{title:'Kuryerlar',fields:[{k:'name',label:'Ism'},{k:'phone',label:'Telefon'},{k:'tg_id',label:'Telegram ID',type:'number',ph:'Kuryer botdagi /id'},{k:'vehicle',label:'Transport',type:'select',options:[['moped','Moped'],['bike','Velosiped'],['car','Avtomobil'],['foot','Piyoda']]},{k:'is_active',label:'Faol',type:'checkbox'}],
-  row:x=>`<div class="b">${esc(x.name)}</div><div class="sub">${esc(x.phone)} · ${x.vehicle}${x.tg_id?'':' · bot ulanmagan'}</div>`},
+ partners:{title:'Hamkorlar',fields:[{k:'name',label:'Nomi'},{k:'kind',label:'Turi',type:'select',options:KINDS},{k:'description',label:'Tavsif'},{k:'phone',label:'Telefon'},{k:'image_data',label:'Hamkor rasmi',type:'image'},{k:'login',label:'Login (lotin harflari, raqam)',ph:'masalan: novikov'},{k:'password',label:'Parol',ph:'Yangi parol (bo\'sh qolsa o\'zgarmaydi)'},{k:'commission',label:'Komissiya %',type:'number',def:7},{k:'open_time',label:"Ochilish vaqti (O'zbekiston vaqti)",type:'time',def:'09:00'},{k:'close_time',label:'Yopilish vaqti',type:'time',def:'23:00'},{k:'is_open',label:"Qo'lda yoqilgan (o'chirilsa ish vaqtida ham yopiq)",type:'checkbox'},{k:'is_active',label:'Faol',type:'checkbox'}],
+  row:x=>`<div class="b">${esc(x.name)}</div><div class="sub">${(KINDS.find(k=>k[0]===x.kind)||[])[1]||x.kind} · ${x.open_time===x.close_time?'24 soat':x.open_time+'–'+x.close_time} · ${x.commission}% · ${x.login?'login: '+esc(x.login):'login berilmagan'}${x.login&&!x.has_password?' · parol yo\'q':''}</div>`},
+ couriers:{title:'Kuryerlar',fields:[{k:'name',label:'Ism'},{k:'phone',label:'Telefon'},{k:'login',label:'Login (lotin harflari, raqam)',ph:'masalan: novikov'},{k:'password',label:'Parol',ph:'Yangi parol (bo\'sh qolsa o\'zgarmaydi)'},{k:'vehicle',label:'Transport',type:'select',options:[['moped','Moped'],['bike','Velosiped'],['car','Avtomobil'],['foot','Piyoda']]},{k:'is_active',label:'Faol',type:'checkbox'}],
+  row:x=>`<div class="b">${esc(x.name)}</div><div class="sub">${esc(x.phone)} · ${x.vehicle} · ${x.login?'login: '+esc(x.login):'login berilmagan'}${x.login&&!x.has_password?' · parol yo\'q':''}</div>`},
  zones:{title:'Tarif zonalari',fields:[{k:'name',label:'Nomi'},{k:'fee',label:"Yetkazish narxi (so'm)",type:'number',def:8000},{k:'min_order',label:'Minimal buyurtma',type:'number',def:0},{k:'eta_minutes',label:'Taxminiy vaqt (daqiqa)',type:'number',def:40},{k:'is_active',label:'Faol',type:'checkbox'}],
   row:x=>`<div class="b">${esc(x.name)}</div><div class="sub">${money(x.fee)} · min ${money(x.min_order)} · ~${x.eta_minutes} daq.</div>`}};
 const PF=[{k:'name_uz',label:"Nomi (o'zbekcha)"},{k:'name_ru',label:'Nomi (ruscha)'},{k:'category',label:"Bo'lim",ph:'Masalan: Asosiy'},{k:'price',label:"Narx (so'm)",type:'number'},{k:'description',label:'Tavsif',type:'textarea'},{k:'image_data',label:'Rasm',type:'image'},{k:'is_available',label:'Mavjud',type:'checkbox'}];
@@ -107,12 +107,18 @@ async function menu(){const ps=await partnersList();
  await load()}
 
 /* ---------- Hamkor / kuryer / zona ---------- */
+const genPw=()=>{const ch='abcdefghjkmnpqrstuvwxyz23456789';let s='';const r=crypto.getRandomValues(new Uint32Array(8));r.forEach(v=>s+=ch[v%ch.length]);return s};
+function fsx(title,fields,vals,onSave,extra=''){
+ const hasPw=fields.some(f=>f.k==='password');
+ const b=formSheet(title,fields,vals,onSave,(hasPw?`<button type="button" class="btn s sec block" id="gen" style="margin-top:10px">Parol yaratish</button>`:'')+extra);
+ const g=b.querySelector('#gen');if(g)g.onclick=()=>{const i=b.querySelector('[name=password]');i.value=genPw();i.focus();haptic()};
+ return b}
 async function crud(res){const R=RES[res];app.innerHTML=head(R.title,'',`<button class="btn s" id="add">${ic('plus')} Qo'shish</button>`)+`<div id="pl">${skel()}</div>`;
  const rows=await api('/admin/r/'+res);if(res==='partners')S.partners=rows;
- $('#add').onclick=()=>formSheet('Yangi',R.fields,{},async d=>{await api('/admin/r/'+res,{method:'POST',body:d});S.partners=null;crud(res)});
+ $('#add').onclick=()=>fsx('Yangi',R.fields,{},async d=>{await api('/admin/r/'+res,{method:'POST',body:d});S.partners=null;crud(res)});
  $('#pl').innerHTML=rows.length?`<div class="grid2">`+rows.map(x=>`<div class="card row tap" data-e="${x.id}" style="${x.is_active?'':'opacity:.5'}"><div class="grow">${R.row(x)}</div>${x.is_active?'':'<span class="badge">Nofaol</span>'}${ic('edit')}</div>`).join('')+`</div>`:empty("Ro'yxat bo'sh",'box');
  $('#pl').querySelectorAll('[data-e]').forEach(c=>c.onclick=()=>{const x=rows.find(r=>r.id==c.dataset.e);
-  const b=formSheet('Tahrirlash',R.fields,x,async d=>{await api(`/admin/r/${res}/${x.id}`,{method:'PUT',body:d});S.partners=null;crud(res)},`<button class="btn bad block sec" id="fs-del" style="margin-top:10px">${ic('trash')} O'chirish</button>`);
+  const b=fsx('Tahrirlash',R.fields,x,async d=>{await api(`/admin/r/${res}/${x.id}`,{method:'PUT',body:d});S.partners=null;crud(res)},`<button class="btn bad block sec" id="fs-del" style="margin-top:10px">${ic('trash')} O'chirish</button>`);
   b.querySelector('#fs-del').onclick=async()=>{if(await ask("Rostdan o'chirilsinmi?")){try{await api(`/admin/r/${res}/${x.id}`,{method:'DELETE'});S.partners=null;b.remove();haptic();crud(res)}catch(e){toast(errMsg(e),'err')}}}})}
 
 /* ---------- Sozlama ---------- */

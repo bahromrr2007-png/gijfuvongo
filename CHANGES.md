@@ -1,5 +1,11 @@
 # O'zgarishlar va tuzatishlar
 
+## v8: ish vaqti va hamkor huquqlari
+
+- **Ish vaqti:** har bir hamkorda `open_time` / `close_time` (O'zbekiston vaqti, UTC+5). Mavjud hamkorlarga avtomatik 09:00-23:00 qo'yiladi. Yarim tundan o'tadigan jadval (22:00-02:00) ishlaydi, ochilish va yopilish bir xil bo'lsa 24 soat. Admin paneli Hamkorlar bo'limida o'zgartiriladi.
+- **Ochiq/yopiq:** hamkor ish vaqti ichida VA qo'lda yoqilgan bo'lsagina buyurtma qabul qiladi. Mijoz ilovasida ish vaqti ko'rinadi.
+- **Hamkor huquqlari:** hamkor mahsulotning nomi, narxi, rasmini o'zgartira, mahsulot qo'sha yoki o'chira olmaydi (faqat admin). Hamkor mahsulotni yoqib-o'chira oladi (`PUT /partner/products/{id}` faqat `is_available`).
+
 ## v7: admin paneli kengaytirildi
 
 - **Admin sozlamalari:** qor yog'ishini yoqish/o'chirish (mijoz ilovasiga darhol ta'sir qiladi) va yangi buyurtmalarni vaqtincha to'xtatish. `settings` jadvali, `GET/PUT /admin/settings`, mijozlar uchun `GET /settings`.
@@ -65,3 +71,10 @@
 ## Hali MVP doirasidan tashqarida
 
 Onlayn to'lov webhooklari, avtomatik kuryer taqsimoti, jonli GPS kuzatuvi, WebSocket/SSE va Alembic migratsiya tizimi alohida ish sifatida qoladi.
+
+## v9 — Login / parol (Telegram ID shart emas)
+- Admin hamkor va kuryerga **login + parol** beradi (Hamkorlar/Kuryerlar → tahrirlash; "Parol yaratish" tugmasi). Parol bo'sh qoldirilsa o'zgarmaydi.
+- Hamkor/kuryer paneli birinchi kirishda login so'raydi, keyin qurilmada 90 kun eslab qoladi ("Chiqish" tugmasi bor).
+- Parol PBKDF2 bilan saqlanadi; sessiya tokenlari hash qilib saqlanadi; noto'g'ri urinishlar cheklanadi (429).
+- Parol o'zgarsa yoki hisob o'chirilsa/bloklansa, eski sessiyalar bekor bo'ladi.
+- Telegram ichida kirilsa, bot xabarnomalari uchun Telegram ID avtomatik bog'lanadi (ixtiyoriy).

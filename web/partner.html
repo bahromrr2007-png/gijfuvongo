@@ -1,5 +1,5 @@
-<!doctype html><html lang="uz" data-app="partner"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><script>try{var m=localStorage.getItem('gg_theme')||'auto';document.documentElement.dataset.theme=(m==='dark'||(m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))?'dark':'light'}catch(e){}</script><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/common.css?v=21"><title>G'ijduvon Go · Hamkor</title></head>
-<body><div id="app"></div><nav class="nav" id="nav"></nav><script src="/static/common.js?v=21"></script>
+<!doctype html><html lang="uz" data-app="partner"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><script>try{var m=localStorage.getItem('gg_theme')||'auto';document.documentElement.dataset.theme=(m==='dark'||(m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))?'dark':'light'}catch(e){}</script><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/common.css?v=24"><title>G'ijduvon Go · Hamkor</title></head>
+<body><div id="app"></div><nav class="nav" id="nav"></nav><script src="/static/common.js?v=24"></script>
 <script>
 const app=$('#app');const S={tab:'orders',grp:'new',orders:[],me:null,prods:[],q:'',expired:false,seen:new Set()};let timer;
 const GRP={new:['NEW'],active:['ACCEPTED','PREPARING','READY_FOR_PICKUP','COURIER_ASSIGNED','PICKED_UP']};
@@ -11,9 +11,8 @@ const KIND_IC={restaurant:'utensils',market:'basket',pharmacy:'cross',shop:'stor
 function tabs(){const nn=S.orders.filter(o=>o.status==='NEW').length;
  nav([{id:'orders',icon:'list',label:'Buyurtmalar',n:nn||''},{id:'menu',icon:'box',label:'Menyu'},{id:'stats',icon:'chart',label:'Hisobot'},{id:'set',icon:'gear',label:'Sozlamalar'}],S.tab,id=>{S.tab=id;show()});}
 async function boot(){
- try{S.me=await api('/partner/me')}catch(e){
-  const msg=e.message==='not_partner'?"Siz hamkor sifatida ulanmagansiz. Administratorga Telegram ID raqamingizni yuboring: "+(TG?.initDataUnsafe?.user?.id||'?'):errMsg(e);
-  app.innerHTML=empty(msg,'shield');return}
+ if(!getToken())return loginScreen('Hamkor paneli',boot);
+ try{S.me=await api('/partner/me')}catch(e){app.innerHTML=empty(errMsg(e),'shield');return}
  try{await loadOrders()}catch(e){}
  S.orders.forEach(o=>S.seen.add(o.id));
  show();timer=setInterval(poll,8000);
@@ -33,7 +32,7 @@ function ordersView(){
  const cnt=g=>S.orders.filter(o=>grpOf(o)===g).length;
  const rows=S.orders.filter(o=>grpOf(o)===S.grp);
  app.innerHTML=`${S.expired?`<div class="banner">${ic('clock')}<span>Sessiya tugadi. Panelni Telegramdan qayta oching.</span></div>`:''}
- <div class="top"><div><div class="sub">${esc(S.me.name)}</div><h1>Buyurtmalar</h1></div><span class="badge ${S.me.is_open?'ok':'bad'}">${S.me.is_open?'● Ochiq':'● Yopiq'}</span></div>
+ <div class="top"><div><div class="sub">${esc(S.me.name)}</div><h1>Buyurtmalar</h1></div><span class="badge ${S.me.open_now?'ok':'bad'}">${S.me.open_now?'● Ochiq':'● Yopiq'}</span></div>
  <div class="chips">${[['new','bell','Yangi'],['active','utensils','Jarayonda'],['done','check','Yakunlangan']].map(([k,i,l])=>`<button class="chip ${S.grp===k?'on':''}" data-g="${k}">${ic(i)}${l} · ${cnt(k)}</button>`).join('')}</div>`+
  (rows.length?rows.map(o=>`<div class="card ord ${o.status==='NEW'?'fresh':''}"><div class="row between"><span class="b row" style="gap:6px">${ic('list')}#${o.id}</span>${badge(o.status)}</div>
   <div class="sub">${ic('clock')} ${fdt(o.created_at)} · ${esc(o.customer_name)}</div><div class="hr"></div>
@@ -53,18 +52,15 @@ async function act(id,st,minutes){
 
 const PF=[{k:'name_uz',label:"Nomi (o'zbekcha)"},{k:'name_ru',label:'Nomi (ruscha)'},{k:'category',label:"Bo'lim",ph:'Masalan: Asosiy'},{k:'price',label:"Narx (so'm)",type:'number'},{k:'description',label:'Tavsif',type:'textarea'},{k:'image_data',label:'Rasm',type:'image'},{k:'is_available',label:'Mavjud',type:'checkbox'}];
 async function menuView(){
- app.innerHTML=`<div class="top"><h1>Menyu</h1><button class="btn s" id="add">${ic('plus')} Qo'shish</button></div><label class="gg-search card row" style="padding:0 14px;height:46px">${ic('search')}<input class="grow" id="q" type="search" placeholder="Mahsulot qidirish" style="border:0;background:none;outline:0" value="${esc(S.q)}"></label><div id="pl">${skel()}</div>`;
- $('#add').onclick=()=>formSheet("Yangi mahsulot",PF,{},async d=>{await api('/partner/products',{method:'POST',body:d});toast('Mahsulot qo\'shildi','ok');menuView()});
+ app.innerHTML=`<div class="top"><h1>Menyu</h1></div><div class="card sm" style="display:flex;gap:10px;align-items:center">${ic('shield')}<span class="mute">Nom, narx va rasmni administrator o'zgartiradi. Siz mahsulotni yoqib-o'chira olasiz.</span></div><label class="gg-search card row" style="padding:0 14px;height:46px">${ic('search')}<input class="grow" id="q" type="search" placeholder="Mahsulot qidirish" style="border:0;background:none;outline:0" value="${esc(S.q)}"></label><div id="pl">${skel()}</div>`;
  try{S.prods=await api('/partner/products')}catch(e){$('#pl').innerHTML=empty(errMsg(e),'shield');return}
  $('#q').oninput=e=>{S.q=e.target.value;drawProds()};drawProds();
 }
 function drawProds(){
  const q=S.q.trim().toLowerCase();const list=S.prods.filter(p=>!q||`${p.name_uz} ${p.name_ru} ${p.category}`.toLowerCase().includes(q));
  const cats={};list.forEach(p=>(cats[p.category||'Boshqa']??=[]).push(p));const pl=$('#pl');
- pl.innerHTML=list.length?Object.entries(cats).map(([c,xs])=>`<div class="cat">${esc(c)} · ${xs.length}</div>`+xs.map(p=>`<div class="card prod ${p.is_available?'':'off'}">${p.image_url?`<img class="th" src="${esc(p.image_url)}" loading="lazy" alt="">`:`<div class="th">${art(KART[S.me.kind]||'box')}</div>`}<div class="grow"><div class="b">${esc(p.name_uz)}</div><div class="sub">${money(p.price)}</div></div>${sw(p.is_available,p.id)}<button class="ibtn" data-e="${p.id}" aria-label="Tahrirlash">${ic('edit')}</button><button class="ibtn" data-d="${p.id}" aria-label="O'chirish">${ic('trash')}</button></div>`).join('')).join(''):empty(S.q?'Hech narsa topilmadi':"Menyu bo'sh. Birinchi mahsulotni qo'shing.",'box');
+ pl.innerHTML=list.length?Object.entries(cats).map(([c,xs])=>`<div class="cat">${esc(c)} · ${xs.length}</div>`+xs.map(p=>`<div class="card prod ${p.is_available?'':'off'}">${p.image_url?`<img class="th" src="${esc(p.image_url)}" loading="lazy" alt="">`:`<div class="th">${art(KART[S.me.kind]||'box')}</div>`}<div class="grow"><div class="b">${esc(p.name_uz)}</div><div class="sub">${money(p.price)}</div></div>${sw(p.is_available,p.id)}</div>`).join('')).join(''):empty(S.q?'Hech narsa topilmadi':"Menyu bo'sh. Mahsulotlarni administrator qo'shadi.",'box');
  pl.querySelectorAll('[data-sw]').forEach(b=>b.onclick=async()=>{try{const on=!b.classList.contains('on');await api('/partner/products/'+b.dataset.sw,{method:'PUT',body:{is_available:on}});b.classList.toggle('on',on);b.closest('.prod').classList.toggle('off',!on);const p=S.prods.find(x=>x.id==b.dataset.sw);if(p)p.is_available=on}catch(e){toast(errMsg(e),'err')}});
- pl.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const p=S.prods.find(x=>x.id==b.dataset.e);formSheet('Tahrirlash',PF,p,async d=>{await api('/partner/products/'+p.id,{method:'PUT',body:d});toast('Saqlandi','ok');menuView()})});
- pl.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{if(await ask("Mahsulot o'chirilsinmi?")){try{await api('/partner/products/'+b.dataset.d,{method:'DELETE'});menuView()}catch(e){toast(errMsg(e),'err')}}});
 }
 async function statsView(){
  app.innerHTML=`<div class="top"><h1>Hisobot</h1></div>${skel(2)}`;
@@ -74,18 +70,20 @@ async function statsView(){
  <div class="cat">${ic('list')}7 kun</div><div class="kpis">${k('list','Buyurtmalar',d.week.orders)}${k('close','Bekor/rad',d.week.cancelled)}${k('wallet','Savdo',money(d.week.revenue))}${k('chart','Komissiya',money(d.week.commission))}</div>
  <div class="card"><div class="b row" style="gap:6px">${ic('chart')}Kunlik savdo</div>${bars(d.series)}</div>`;
 }
+const hoursText=m=>m.open_time===m.close_time?'24 soat':`${m.open_time}–${m.close_time}`;
 function setView(){
  const m=S.me;
  app.innerHTML=`<div class="top"><h1>Sozlamalar</h1></div>
  <div class="hero shop-hero"><div class="hero-row"><div class="hero-av">${m.image_url?`<img src="${esc(m.image_url)}" alt="">`:esc(initials(m.name))}</div>
   <div class="grow"><h1>${esc(m.name)}</h1><div class="sub">${KIND_UZ[m.kind]||m.kind} · komissiya ${m.commission}%</div></div><button class="hero-btn" id="edit" aria-label="Tahrirlash">${ic('edit')}</button></div>
-  <div class="hero-foot"><span class="row" style="gap:6px">${ic('phone')}${m.phone?esc(m.phone):'telefon yo\'q'}</span><b>${m.is_open?'● OCHIQ':'● YOPIQ'}</b></div></div>
+  <div class="hero-foot"><span class="row" style="gap:6px">${ic('phone')}${m.phone?esc(m.phone):'telefon yo\'q'}</span><b>${m.open_now?'● OCHIQ':'● YOPIQ'}</b></div></div>
  <div class="menu">
-  <div class="menu-row" style="cursor:default"><span class="mi">${ic('store')}</span><div class="mt-l"><b>Hozir ochiq</b><span>Yopiq bo'lsa mijozlar buyurtma bera olmaydi</span></div>${sw(m.is_open,'open')}</div>
+  <div class="menu-row" style="cursor:default"><span class="mi">${ic('store')}</span><div class="mt-l"><b>Buyurtma qabul qilish</b><span>Ish vaqti: ${hoursText(m)} (O'zbekiston vaqti). O'chirsangiz, ish vaqtida ham yopiq bo'ladi</span></div>${sw(m.is_open,'open')}</div>
   <button class="menu-row" id="edit2"><span class="mi blue">${ic('edit')}</span><div class="mt-l"><b>Do'kon ma'lumotlari</b><span>Nom, tavsif, telefon va rasm</span></div>${ic('next')}</button>
  </div>
  <div class="set-sec">Ko'rinish</div><div class="menu"><div class="menu-pad">${themeSeg()}</div></div>
- <p class="sub" style="text-align:center">G'ijduvon Go · Hamkor paneli</p>`;
+ <button class="btn block sec" id="out" style="margin-top:14px">Chiqish</button><p class="sub" style="text-align:center">G'ijduvon Go · Hamkor paneli</p>`;
+ $('#out').onclick=async()=>{if(await ask('Paneldan chiqilsinmi? Qayta kirish uchun login va parol kerak bo\'ladi.'))logout()};
  bindTheme(app);
  const edit=()=>formSheet("Do'kon ma'lumotlari",[{k:'name',label:'Nomi'},{k:'description',label:'Tavsif',type:'textarea'},{k:'phone',label:'Telefon',ph:'+998 90 123 45 67'},{k:'image_data',label:'Muqova rasmi',type:'image'}],m,async d=>{S.me=await api('/partner/me',{method:'PUT',body:d});toast('Saqlandi','ok');setView()});
  $('#edit').onclick=edit;$('#edit2').onclick=edit;

@@ -1,18 +1,19 @@
 import html
 import json
 import re
-from datetime import datetime
+import time
+from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import bots, config as C
-from .db import (AuditLog, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Zone, now)
-from .security import validate_init_data
-from .services import TRANSITIONS, day_start, money, period_orders, series, summarize
+from .db import (AuditLog, AuthToken, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Zone, now)
+from .security import hash_password, new_token, token_hash, validate_init_data, verify_password
+from .services import TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
 
 router = APIRouter(prefix="/api/v1")
 TOKENS = {"user": C.USER_BOT_TOKEN, "partner": C.PARTNER_BOT_TOKEN, "admin": C.ADMIN_BOT_TOKEN, "courier": C.COURIER_BOT_TOKEN}
@@ -40,8 +41,36 @@ class Ctx:
         return f"{self.user.get('first_name', '')} {self.user.get('last_name', '')}".strip()
 
 
+TOKEN_DAYS = 90  # "eslab qolish": kirish shuncha kun faol bo'lmasa tugaydi, ishlatilsa uzayadi
+
+
+async def token_ctx(s, kind: str, authorization: str) -> Ctx:
+    """Hamkor/kuryer: Telegram ID emas, login-parol orqali olingan token bilan kirish."""
+    tok = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    if not tok:
+        raise HTTPException(401, "auth_failed")
+    t = await s.scalar(select(AuthToken).where(AuthToken.token_hash == token_hash(tok), AuthToken.role == kind))
+    if not t or t.expires_at < now():
+        raise HTTPException(401, "auth_failed")
+    model = Partner if kind == "partner" else Courier
+    obj = await s.get(model, t.subject_id)
+    if not obj or not obj.is_active:
+        raise HTTPException(401, "auth_failed")
+    if now() - t.last_used > timedelta(hours=12):
+        t.last_used, t.expires_at = now(), now() + timedelta(days=TOKEN_DAYS)
+        await s.commit()
+    if kind == "partner":
+        uid = obj.owner_tg_id or -obj.id
+        return Ctx(uid, {"id": uid, "first_name": obj.name}, partner=obj)
+    uid = obj.tg_id or -(1_000_000 + obj.id)
+    return Ctx(uid, {"id": uid, "first_name": obj.name}, courier=obj)
+
+
 def auth(kind: str):
-    async def dep(x_init_data: str = Header(""), x_dev_user: str = Header(""), s: AsyncSession = Depends(get_session)):
+    async def dep(x_init_data: str = Header(""), x_dev_user: str = Header(""), authorization: str = Header(""),
+                  s: AsyncSession = Depends(get_session)):
+        if kind in ("partner", "courier"):
+            return await token_ctx(s, kind, authorization)
         if C.DEV_MODE and x_dev_user.isdigit():
             user = {"id": int(x_dev_user), "first_name": "Dev"}
         else:
@@ -54,14 +83,6 @@ def auth(kind: str):
             blocked = await s.scalar(select(Customer.is_blocked).where(Customer.tg_id == uid))
             if blocked:
                 raise HTTPException(403, "blocked")
-        if kind == "partner":
-            partner = await s.scalar(select(Partner).where(Partner.owner_tg_id == uid, Partner.is_active == True))  # noqa
-            if not partner:
-                raise HTTPException(403, "not_partner")
-        if kind == "courier":
-            courier = await s.scalar(select(Courier).where(Courier.tg_id == uid, Courier.is_active == True))  # noqa
-            if not courier:
-                raise HTTPException(403, "not_courier")
         if kind == "admin" and uid not in C.ADMIN_IDS:
             raise HTTPException(403, "not_admin")
         return Ctx(uid, user, partner, courier)
@@ -128,6 +149,59 @@ async def load_order(s, oid):
     return o
 
 
+# ---------------------------------------------------------------- LOGIN (hamkor / kuryer)
+_FAILS: dict[str, list[float]] = {}
+
+
+def _rate_ok(key: str, limit: int = 8, window: int = 600) -> bool:
+    t = time.time()
+    _FAILS[key] = fresh = [x for x in _FAILS.get(key, []) if t - x < window]
+    return len(fresh) < limit
+
+
+class LoginIn(BaseModel):
+    role: str = Field(pattern="^(partner|courier)$")
+    login: str = Field(min_length=1, max_length=40)
+    password: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/login")
+async def login(b: LoginIn, request: Request, x_init_data: str = Header(""), s: AsyncSession = Depends(get_session)):
+    ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?"))
+    lg = b.login.strip().lower()
+    keys = (f"ip:{ip}", f"lg:{lg}")
+    if not all(_rate_ok(k) for k in keys):
+        raise HTTPException(429, "too_many_attempts")
+    model = Partner if b.role == "partner" else Courier
+    obj = await s.scalar(select(model).where(model.login == lg, model.is_active == True))  # noqa
+    if not obj or not verify_password(b.password, obj.password_hash):
+        for k in keys:
+            _FAILS.setdefault(k, []).append(time.time())
+        raise HTTPException(401, "bad_login")
+    _FAILS.pop(f"lg:{lg}", None)
+    # Telegram ichida kirilgan bo'lsa, bot xabarnomalari uchun ID ni avtomatik eslab qolamiz (majburiy emas)
+    try:
+        tg = validate_init_data(x_init_data, TOKENS[b.role])["id"]
+        field = "owner_tg_id" if b.role == "partner" else "tg_id"
+        if getattr(obj, field) != tg and not await s.scalar(select(model.id).where(getattr(model, field) == tg, model.id != obj.id)):
+            setattr(obj, field, tg)
+    except Exception:
+        pass
+    token = new_token()
+    s.add(AuthToken(token_hash=token_hash(token), role=b.role, subject_id=obj.id, expires_at=now() + timedelta(days=TOKEN_DAYS)))
+    await s.commit()
+    return {"token": token, "role": b.role, "name": obj.name}
+
+
+@router.post("/logout")
+async def logout(authorization: str = Header(""), s: AsyncSession = Depends(get_session)):
+    tok = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    if tok:
+        await s.execute(delete(AuthToken).where(AuthToken.token_hash == token_hash(tok)))
+        await s.commit()
+    return {"ok": True}
+
+
 DEFAULT_SETTINGS = {"snow": "1", "orders_paused": "0"}
 
 
@@ -163,8 +237,10 @@ async def me(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_sessi
 
 @router.get("/partners")
 async def partners(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
-    rows = (await s.scalars(select(Partner).where(Partner.is_active == True).order_by(Partner.is_open.desc(), Partner.id))).all()  # noqa
-    return [{"id": p.id, "name": p.name, "kind": p.kind, "description": p.description, "is_open": p.is_open, "image_url": p.image_url} for p in rows]
+    rows = (await s.scalars(select(Partner).where(Partner.is_active == True).order_by(Partner.id))).all()  # noqa
+    rows.sort(key=lambda p: not partner_open(p))  # ochiqlari tepada
+    return [{"id": p.id, "name": p.name, "kind": p.kind, "description": p.description, "is_open": partner_open(p),
+             "open_time": p.open_time, "close_time": p.close_time, "image_url": p.image_url} for p in rows]
 
 
 @router.get("/partners/{pid}/products")
@@ -216,7 +292,7 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     partner, zone = await s.get(Partner, b.partner_id), await s.get(Zone, b.zone_id)
     if not partner or not partner.is_active:
         raise HTTPException(404, "partner_not_found")
-    if not partner.is_open:
+    if not partner_open(partner):
         raise HTTPException(409, "partner_closed")
     if not zone or not zone.is_active:
         raise HTTPException(422, "zone_invalid")
@@ -381,6 +457,11 @@ def apply(o, model, allowed, data):
         col, v = model.__table__.c[k], data[k]
         if k == "image_url" and v and not (isinstance(v, str) and (v.startswith("/static/uploads/") or v.startswith("https://"))):
             raise HTTPException(422, "bad_image")
+        if k in ("open_time", "close_time"):
+            if not (isinstance(v, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v.strip())):
+                raise HTTPException(422, "bad_hours")
+            setattr(o, k, v.strip())
+            continue
         if v in ("", None):
             if not col.nullable and col.type.python_type is not str:
                 continue
@@ -403,11 +484,16 @@ def apply(o, model, allowed, data):
 
 
 def row(o):
-    return {c.name: (iso(getattr(o, c.name)) if isinstance(getattr(o, c.name), datetime) else getattr(o, c.name)) for c in o.__table__.columns}
+    d = {c.name: (iso(getattr(o, c.name)) if isinstance(getattr(o, c.name), datetime) else getattr(o, c.name))
+         for c in o.__table__.columns if c.name != "password_hash"}
+    if hasattr(o, "password_hash"):
+        d["has_password"] = bool(o.password_hash)
+    return d
 
 
 def partner_out(p):
-    return {"id": p.id, "name": p.name, "kind": p.kind, "is_open": p.is_open, "commission": p.commission,
+    return {"id": p.id, "name": p.name, "kind": p.kind, "is_open": p.is_open, "open_now": partner_open(p),
+            "open_time": p.open_time, "close_time": p.close_time, "commission": p.commission,
             "description": p.description or "", "phone": p.phone or "", "image_url": p.image_url or ""}
 
 
@@ -476,35 +562,6 @@ async def p_products(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depend
     return [row(p) for p in rows]
 
 
-@router.post("/partner/products")
-async def p_add(data: dict = Body(...), c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
-    from .upload import save_base64_image
-    p = Product(partner_id=c.partner.id, name_uz="", price=0)
-
-    new_image = None
-    if data.get("image_data"):
-        try:
-            new_image = await save_base64_image(data["image_data"], f"product_{c.partner.id}")
-            p.image_url = new_image
-            data.pop("image_data", None)
-        except ValueError as exc:
-            raise HTTPException(422, "bad_image") from exc
-
-    try:
-        apply(p, Product, PROD_FIELDS, data)
-        if not p.name_uz or p.price <= 0:
-            raise HTTPException(422, "bad_product")
-        s.add(p)
-        await s.commit()
-    except Exception:
-        await s.rollback()
-        if new_image:
-            from .upload import delete_image
-            await delete_image(new_image)
-        raise
-    return row(p)
-
-
 async def own_product(s, c, pid):
     p = await s.get(Product, pid)
     if not p or p.partner_id != c.partner.id or p.is_deleted:
@@ -514,44 +571,13 @@ async def own_product(s, c, pid):
 
 @router.put("/partner/products/{pid}")
 async def p_edit(pid: int, data: dict = Body(...), c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
-    from .upload import save_base64_image, delete_image
+    """Hamkor faqat mahsulotni yoqib/o'chira oladi. Nom, narx, rasm va o'chirish faqat adminda."""
+    if set(data) - {"is_available"}:
+        raise HTTPException(403, "admin_only")
     p = await own_product(s, c, pid)
-
-    old_image = p.image_url
-    new_image = None
-    if data.get("image_data"):
-        try:
-            new_image = await save_base64_image(data["image_data"], f"product_{c.partner.id}")
-        except ValueError as exc:
-            raise HTTPException(422, "bad_image") from exc
-        p.image_url = new_image
-        data.pop("image_data", None)
-
-    try:
-        apply(p, Product, PROD_FIELDS, data)
-        if not p.name_uz or p.price <= 0:
-            raise HTTPException(422, "bad_product")
-    except Exception:
-        if new_image:
-            await delete_image(new_image)
-        raise
-    try:
-        await s.commit()
-    except Exception:
-        await s.rollback()
-        if new_image:
-            await delete_image(new_image)
-        raise
-    if new_image and old_image and old_image != new_image:
-        await delete_image(old_image)
-    return row(p)
-
-
-@router.delete("/partner/products/{pid}")
-async def p_del(pid: int, c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
-    (await own_product(s, c, pid)).is_deleted = True
+    apply(p, Product, {"is_available"}, data)
     await s.commit()
-    return {"ok": True}
+    return row(p)
 
 
 @router.get("/partner/stats")
@@ -595,7 +621,7 @@ async def courier_deliver(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncS
 
 # ---------------------------------------------------------------- ADMIN
 RES = {
-    "partners": (Partner, {"name", "kind", "description", "phone", "owner_tg_id", "commission", "is_active", "is_open", "image_url"}),
+    "partners": (Partner, {"name", "kind", "description", "phone", "owner_tg_id", "commission", "is_active", "is_open", "open_time", "close_time", "image_url"}),
     "couriers": (Courier, {"name", "phone", "vehicle", "is_active", "tg_id"}),
     "zones": (Zone, {"name", "fee", "min_order", "eta_minutes", "is_active"}),
 }
@@ -673,6 +699,25 @@ async def a_assign(oid: int, b: AssignIn, c: Ctx = Depends(auth("admin")), s: As
     return order_out(o, "admin", await history_of(s, oid))
 
 
+def apply_credentials(o, res: str, data: dict) -> bool:
+    """Admin berayotgan login/parol (faqat hamkor va kuryer). Parol bo'sh qoldirilsa o'zgarmaydi. Parol o'zgargan bo'lsa True."""
+    login_given, pw = "login" in data, data.pop("password", None)
+    lg = data.pop("login", None)
+    if res not in ("partners", "couriers"):
+        return False
+    if login_given:
+        lg = (lg or "").strip().lower()
+        if lg and not re.fullmatch(r"[a-z0-9_.\-]{3,30}", lg):
+            raise HTTPException(422, "bad_login_format")
+        o.login = lg or None
+    if pw:
+        if not 6 <= len(pw) <= 64:
+            raise HTTPException(422, "bad_password")
+        o.password_hash = hash_password(pw)
+        return True
+    return False
+
+
 @router.get("/admin/r/{res}")
 async def a_list(res: str, c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
     if res not in RES:
@@ -698,6 +743,7 @@ async def a_create(res: str, data: dict = Body(...), c: Ctx = Depends(auth("admi
             raise HTTPException(422, "bad_image") from exc
 
     try:
+        apply_credentials(o, res, data)
         apply(o, model, fields, data)
         if not o.name:
             raise HTTPException(422, "bad_name")
@@ -740,13 +786,17 @@ async def a_update(res: str, rid: int, data: dict = Body(...), c: Ctx = Depends(
         o.image_url = new_image
         data.pop("image_data", None)
 
+    pw_changed = False
     try:
+        pw_changed = apply_credentials(o, res, data)
         apply(o, model, fields, data)
     except Exception:
         if new_image:
             await delete_image(new_image)
         raise
-    audit(s, c, "update", res, o.id, data)
+    if pw_changed or (getattr(o, "is_active", True) is False):  # parol almashsa yoki o'chirilsa, barcha qurilmalardan chiqariladi
+        await s.execute(delete(AuthToken).where(AuthToken.role == res[:-1], AuthToken.subject_id == o.id))
+    audit(s, c, "update", res, o.id, {**data, **({"password": "***"} if pw_changed else {})})
     try:
         await s.commit()
     except IntegrityError as exc:
@@ -963,6 +1013,8 @@ async def a_delete(res: str, rid: int, c: Ctx = Depends(auth("admin")), s: Async
         raise HTTPException(409, "in_use")
     name = getattr(o, "name", "")
     try:
+        if res in ("partners", "couriers"):
+            await s.execute(delete(AuthToken).where(AuthToken.role == res[:-1], AuthToken.subject_id == rid))
         if res == "partners":
             await s.execute(delete(Product).where(Product.partner_id == rid))
         await s.delete(o)

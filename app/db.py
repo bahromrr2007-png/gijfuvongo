@@ -38,10 +38,14 @@ class Partner(Base):
     kind: Mapped[str] = mapped_column(String(20), default="restaurant")
     description: Mapped[str] = mapped_column(Text, default="")
     phone: Mapped[str | None] = mapped_column(String(20))
+    login: Mapped[str | None] = mapped_column(String(40), unique=True)  # panelga kirish logini
+    password_hash: Mapped[str | None] = mapped_column(String(200))
     owner_tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     commission: Mapped[float] = mapped_column(Float, default=7.0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    is_open: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_open: Mapped[bool] = mapped_column(Boolean, default=True)  # hamkorning qo'lda yoqib/o'chirishi
+    open_time: Mapped[str] = mapped_column(String(5), default="09:00")   # ish vaqti, O'zbekiston vaqti (UTC+5)
+    close_time: Mapped[str] = mapped_column(String(5), default="23:00")
     image_url: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
@@ -67,6 +71,8 @@ class Courier(Base):
     name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(20), default="")
     vehicle: Mapped[str] = mapped_column(String(30), default="moped")
+    login: Mapped[str | None] = mapped_column(String(40), unique=True)  # panelga kirish logini
+    password_hash: Mapped[str | None] = mapped_column(String(200))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -141,6 +147,18 @@ class Setting(Base):
     value: Mapped[str] = mapped_column(String(500), default="")
 
 
+class AuthToken(Base):
+    """Hamkor/kuryer panelida "eslab qolish" uchun uzoq muddatli kirish tokenlari (faqat xeshi saqlanadi)."""
+    __tablename__ = "auth_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    role: Mapped[str] = mapped_column(String(10))
+    subject_id: Mapped[int] = mapped_column(index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    last_used: Mapped[datetime] = mapped_column(DateTime, default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -163,9 +181,15 @@ def migrate_legacy_schema(conn):
         },
         "partners": {
             "image_url": "VARCHAR(300) NOT NULL DEFAULT ''",
+            "open_time": "VARCHAR(5) NOT NULL DEFAULT '09:00'",
+            "close_time": "VARCHAR(5) NOT NULL DEFAULT '23:00'",
+            "login": "VARCHAR(40)",
+            "password_hash": "VARCHAR(200)",
         },
         "couriers": {
             "tg_id": "BIGINT",
+            "login": "VARCHAR(40)",
+            "password_hash": "VARCHAR(200)",
         },
     }
     inspector = inspect(conn)
@@ -178,6 +202,9 @@ def migrate_legacy_schema(conn):
             if column not in existing:
                 conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
                 existing.add(column)
+    for table in ("partners", "couriers"):  # login takrorlanmasin (NULL lar bir necha marta bo'lishi mumkin)
+        if table in tables:
+            conn.exec_driver_sql(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_login ON {table} (login)")
     if "couriers" in tables:
         unique_constraints = inspector.get_unique_constraints("couriers")
         unique_indexes = inspector.get_indexes("couriers")

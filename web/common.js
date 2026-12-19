@@ -102,6 +102,32 @@ const KART = { restaurant: 'dish', market: 'basket', pharmacy: 'pill', shop: 'st
 const phHtml = (kind, cls = '') => `<div class="ph ${cls}">${art(KART[kind] || 'dish')}</div>`;
 function phFix(el, kind) { el.outerHTML = phHtml(kind); }
 
+/* ---------- Kirish (hamkor / kuryer: login va parol, qurilmada eslab qolinadi) ---------- */
+const NEEDS_LOGIN = APP_KIND === 'partner' || APP_KIND === 'courier';
+const TOKEN_KEY = 'gg_token_' + APP_KIND;
+function getToken() { if (!NEEDS_LOGIN) return ''; try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function setToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) { } }
+async function logout() {
+  try { await api('/logout', { method: 'POST' }); } catch (e) { }
+  setToken(''); location.reload();
+}
+function loginScreen(title, onOk) {
+  const nv = $('#nav'); if (nv) nv.innerHTML = '';
+  $('#app').innerHTML = `<form class="lg" id="lg" autocomplete="on"><img class="lg-logo" src="/static/logo.png?v=1" alt="G'ijduvon Go"><h1>${esc(title)}</h1><p class="sub">Administrator bergan login va parolni kiriting. Qurilmada eslab qolinadi, har safar so'ralmaydi.</p>
+   <label class="f"><span>Login</span><input class="inp" name="username" id="lg-u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+   <label class="f"><span>Parol</span><div class="lg-pw"><input class="inp" name="password" id="lg-p" type="password" autocomplete="current-password" required><button type="button" class="ibtn" id="lg-eye" aria-label="Ko'rsatish">${ic('search')}</button></div></label>
+   <button class="btn block" id="lg-go" type="submit">Kirish</button></form>`;
+  $('#lg-eye').onclick = () => { const p = $('#lg-p'); p.type = p.type === 'password' ? 'text' : 'password'; };
+  $('#lg').onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('#lg-go'); btn.disabled = true;
+    try {
+      const r = await api('/login', { method: 'POST', body: { role: APP_KIND, login: $('#lg-u').value, password: $('#lg-p').value } });
+      setToken(r.token); haptic(); onOk();
+    } catch (er) { toast(errMsg(er), 'err'); btn.disabled = false; }
+  };
+}
+
 /* ---------- API ---------- */
 const ERR = {
   auth_failed: "Sessiya tugagan. Ilovani Telegram orqali qayta oching", network: "Internet aloqasi yo'q", not_partner: "Siz hamkor sifatida ulanmagansiz",
@@ -112,16 +138,21 @@ const ERR = {
   bad_image: "Rasm PNG, JPG yoki WebP bo'lishi va 5 MB dan oshmasligi kerak", location_incomplete: "Joylashuv koordinatalari to'liq emas",
   bad_profile: "Ism va telefonni to'g'ri kiriting", orders_paused: "Hozircha buyurtmalar qabul qilinmayapti. Birozdan so'ng urinib ko'ring",
   blocked: "Hisobingiz bloklangan. Administratorga murojaat qiling", in_use: "Buyurtmalarda ishlatilgan, o'chirib bo'lmaydi. Faolsizlantiring",
-  customer_not_found: "Mijoz topilmadi",
+  customer_not_found: "Mijoz topilmadi", bad_hours: "Ish vaqtini SS:DD ko'rinishida kiriting (masalan 09:00)",
+  admin_only: "Buni faqat administrator o'zgartira oladi", bad_login: "Login yoki parol noto'g'ri",
+  too_many_attempts: "Juda ko'p urinish. 10 daqiqadan so'ng qayta urinib ko'ring", bad_login_format: "Login 3-30 ta belgi: lotin harflari, raqam, nuqta, tag chiziq",
+  bad_password: "Parol kamida 6 ta belgidan iborat bo'lsin",
 };
 const errMsg = e => ERR[e.message] || (/^bad_/.test(e.message) ? "Maydonlarni tekshiring" : "Xatolik. Qayta urinib ko'ring");
 async function api(path, o = {}) {
   const headers = { 'Content-Type': 'application/json', 'X-Init-Data': (TG && TG.initData) || '', ...(o.headers || {}) };
   if (DEV) headers['X-Dev-User'] = DEV;
+  const tk = getToken(); if (tk) headers.Authorization = 'Bearer ' + tk;
   let r;
   try { r = await fetch('/api/v1' + path, { method: o.method || 'GET', headers, body: o.body ? JSON.stringify(o.body) : undefined }); }
   catch (e) { throw new Error('network'); }
   if (!r.ok) {
+    if (r.status === 401 && tk && NEEDS_LOGIN && path !== '/login' && path !== '/logout') { setToken(''); location.reload(); }  // sessiya tugagan: qayta kirish oynasi
     let m = r.status === 401 ? 'auth_failed' : 'error';
     try { const j = await r.json(); if (typeof j.detail === 'string') m = j.detail; else if (r.status === 422) m = 'bad_request'; } catch { }
     throw new Error(m);
