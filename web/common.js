@@ -293,66 +293,136 @@ function nav(items, cur, onGo) {
 }
 
 
-/* ---------- qor yog'ishi (faqat mijoz ilovasida): kumush qor parchalari ---------- */
-(function snow(){
+/* ---------- fasl effektlari (faqat mijoz ilovasida): qish-qor, bahor-yomg'ir, yoz-yulduzcha, kuz-xazon ---------- */
+(function seasonFx(){
   if (APP_KIND !== 'user') return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cv = document.createElement('canvas'); cv.id = 'snow'; cv.setAttribute('aria-hidden', 'true');
   document.body.appendChild(cv);
   const cx = cv.getContext('2d'); if (!cx) return;
-  let W = 0, H = 0, dpr = 1, flakes = [], raf = 0, last = 0, sprites = [], spriteTheme = '';
+  let W = 0, H = 0, dpr = 1, parts = [], raf = 0, last = 0, sprites = [], key = '', season = 'winter', on = true;
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const SIZES = [7, 10, 13, 17];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  const K = 4;
+  const canvasFor = size => { const px = Math.ceil(size * dpr * K), c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d'); g.translate(px / 2, px / 2); g.scale(dpr * K, dpr * K); return [c, g]; };
 
-  // bitta qor parchasi: 6 ta nur, har birida 2 juft "V" shoxcha va uchida kichik vilka (klassik qor parchasi)
-  function makeSprite(size, dark) {
-    const k = 4, px = Math.ceil(size * dpr * k), c = document.createElement('canvas');
-    c.width = c.height = px; const g = c.getContext('2d');
-    g.translate(px / 2, px / 2); g.scale(dpr * k, dpr * k);
+  // QISH: 6 nurli shoxchali qor parchasi
+  function snowSprite(size, dark) {
+    const [c, g] = canvasFor(size);
     const R = size / 2 - 0.7, lw = Math.max(0.7, size * 0.075);
-    const arm = () => {
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(R, 0);
+    const arm = () => { g.beginPath(); g.moveTo(0, 0); g.lineTo(R, 0);
       const br = (p, l, a) => { const x = R * p, L = R * l; g.moveTo(x, 0); g.lineTo(x + L * Math.cos(a), -L * Math.sin(a)); g.moveTo(x, 0); g.lineTo(x + L * Math.cos(a), L * Math.sin(a)); };
-      br(0.38, 0.30, 1.0); br(0.66, 0.24, 1.0); br(0.98, 0.14, 0.9);
-      g.stroke();
-    };
-    const draw = (color, width) => {
-      g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round';
-      for (let n = 0; n < 6; n++) { g.save(); g.rotate(n * Math.PI / 3); arm(); g.restore(); }
-    };
-    if (dark) draw('#eef4ff', lw);
-    else { draw('rgba(96,130,170,.75)', lw * 1.9); draw('#ffffff', lw * 0.8); }
+      br(0.38, 0.30, 1.0); br(0.66, 0.24, 1.0); br(0.98, 0.14, 0.9); g.stroke(); };
+    const draw = (color, w) => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; for (let n = 0; n < 6; n++) { g.save(); g.rotate(n * Math.PI / 3); arm(); g.restore(); } };
+    if (dark) draw('#eef4ff', lw); else { draw('rgba(96,130,170,.75)', lw * 1.9); draw('#ffffff', lw * 0.8); }
     return c;
   }
-  function buildSprites() {
-    spriteTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-    sprites = SIZES.map(s => makeSprite(s, spriteTheme === 'dark'));
+  // BAHOR: yomg'ir
+  function petalSprite(size, dark, col) {
+    const [c, g] = canvasFor(size); const s = size / 2 - 0.6;
+    g.beginPath(); g.moveTo(0, -s);
+    g.bezierCurveTo(s * 0.95, -s * 0.75, s * 0.85, s * 0.55, 0, s);
+    g.bezierCurveTo(-s * 0.85, s * 0.55, -s * 0.95, -s * 0.75, 0, -s);
+    g.closePath();
+    const gr = g.createLinearGradient(0, -s, 0, s); gr.addColorStop(0, col[0]); gr.addColorStop(1, col[1]);
+    g.fillStyle = gr; g.fill();
+    g.lineWidth = Math.max(0.5, size * 0.05); g.strokeStyle = dark ? 'rgba(255,255,255,.35)' : 'rgba(214,80,125,.55)'; g.stroke();
+    g.beginPath(); g.moveTo(0, -s * 0.9); g.lineTo(0, -s * 0.45); g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = Math.max(.5, size * .04); g.stroke();
+    return c;
   }
-  const mk = (top) => {
-    const q = Math.random(), si = q < 0.3 ? 0 : q < 0.65 ? 1 : q < 0.9 ? 2 : 3;
-    const size = SIZES[si] * rnd(0.85, 1.15), depth = size / 17;
-    return { x: rnd(0, W), y: top ? rnd(-H * 0.2, 0) - size : rnd(0, H), si, size, vy: 14 + depth * 22 + rnd(0, 10),
-             ph: rnd(0, 6.28), sw: rnd(0.4, 1), rot: rnd(0, 6.28), rv: rnd(-0.6, 0.6), a: 0.5 + depth * 0.4 };
+  // KUZ: xazon barg
+  function leafSprite(size, dark, col) {
+    const [c, g] = canvasFor(size); const s = size / 2 - 0.6;
+    g.beginPath(); g.moveTo(0, -s);
+    g.bezierCurveTo(s * 1.0, -s * 0.5, s * 0.9, s * 0.45, 0, s * 0.85);
+    g.bezierCurveTo(-s * 0.9, s * 0.45, -s * 1.0, -s * 0.5, 0, -s);
+    g.closePath();
+    const gr = g.createLinearGradient(-s, -s, s, s); gr.addColorStop(0, col[0]); gr.addColorStop(1, col[1]);
+    g.fillStyle = gr; g.fill();
+    g.lineWidth = Math.max(0.5, size * 0.045); g.strokeStyle = dark ? 'rgba(255,255,255,.28)' : 'rgba(120,60,10,.55)'; g.stroke();
+    g.beginPath(); g.moveTo(0, -s * 0.85); g.lineTo(0, s * 1.15);
+    for (const y of [-0.35, 0, 0.35]) { g.moveTo(0, s * y); g.lineTo(s * 0.5, s * (y - 0.28)); g.moveTo(0, s * y); g.lineTo(-s * 0.5, s * (y - 0.28)); }
+    g.strokeStyle = 'rgba(90,40,5,.55)'; g.lineWidth = Math.max(.45, size * .04); g.stroke();
+    return c;
+  }
+  // YOZ: quyoshli yulduzcha (4 nurli) + yumshoq nur
+  function glintSprite(size, dark, col) {
+    const [c, g] = canvasFor(size); const s = size / 2 - 0.4;
+    const gl = g.createRadialGradient(0, 0, 0, 0, 0, s); gl.addColorStop(0, col + 'cc'); gl.addColorStop(0.35, col + '55'); gl.addColorStop(1, col + '00');
+    g.fillStyle = gl; g.beginPath(); g.arc(0, 0, s, 0, 6.2832); g.fill();
+    g.beginPath(); g.moveTo(0, -s); g.quadraticCurveTo(0, 0, s, 0); g.quadraticCurveTo(0, 0, 0, s); g.quadraticCurveTo(0, 0, -s, 0); g.quadraticCurveTo(0, 0, 0, -s); g.closePath();
+    g.fillStyle = dark ? '#fff6c8' : '#fff'; g.fill();
+    g.lineWidth = Math.max(.5, size * .05); g.strokeStyle = dark ? 'rgba(255,214,80,.9)' : 'rgba(230,140,0,.9)'; g.stroke();
+    return c;
+  }
+  const PETALS = [['#ffe3ec', '#ffb3cc'], ['#ffd0df', '#ff94b8'], ['#fff1f5', '#ffc7d9']];
+  const LEAVES = [['#ffb347', '#e8741a'], ['#ff7a4d', '#c93a22'], ['#ffd45a', '#e89b17'], ['#d98a3d', '#9b5420']];
+  const GLINT = ['#ffd54a', '#ffbf3a', '#ffe58a'];
+  const CFG = {
+    winter: { sizes: [7, 10, 13, 17], n: [22, 50, 12000] },
+    spring: { sizes: [1], n: [130, 280, 2300] },
+    autumn: { sizes: [13, 17, 22], n: [20, 34, 14000] },
+    summer: { sizes: [8, 11, 15], n: [20, 36, 13000] },
   };
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = innerWidth; H = innerHeight;
-    cv.width = W * dpr; cv.height = H * dpr;
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    flakes = Array.from({ length: Math.round(Math.min(50, Math.max(22, W * H / 12000))) }, () => mk(false));
-    buildSprites();
+  function build() {
+    const dark = isDark(); key = season + (dark ? 'd' : 'l');
+    const sz = CFG[season].sizes;
+    if (season === 'winter') sprites = sz.map(s => [snowSprite(s, dark)]);
+    else if (season === 'spring') sprites = [[null]];
+    else if (season === 'autumn') sprites = sz.map(s => LEAVES.map(c => leafSprite(s, dark, c)));
+    else sprites = sz.map(s => GLINT.map(c => glintSprite(s * 1.6, dark, c)));
+  }
+  let splashes = [];
+  const RAIN_VX = -90;
+  const mkRain = top => { const d = Math.random(); return { x: rnd(-60, W + 60), y: top ? rnd(-H * 0.3, 0) : rnd(0, H), len: 11 + d * 20, vy: 560 + d * 460, w: 0.9 + d * 1.0, a: 0.3 + d * 0.45 }; };
+  const mk = top => {
+    if (season === 'spring') return mkRain(top);
+    const cfg = CFG[season], si = Math.floor(Math.random() * cfg.sizes.length), size = cfg.sizes[si] * rnd(0.85, 1.15);
+    const base = { x: rnd(0, W), si, vi: Math.floor(Math.random() * sprites[si].length), size, ph: rnd(0, 6.28), rot: rnd(0, 6.28), fl: rnd(0, 6.28), tw: rnd(0, 6.28) };
+    if (season === 'winter') {
+      const q = Math.random(), s2 = q < 0.3 ? 0 : q < 0.65 ? 1 : q < 0.9 ? 2 : 3, sz2 = cfg.sizes[s2] * rnd(0.85, 1.15), d = sz2 / 17;
+      return { ...base, si: s2, size: sz2, y: top ? rnd(-H * 0.2, 0) - sz2 : rnd(0, H), vy: 14 + d * 22 + rnd(0, 10), sw: rnd(0.4, 1), amp: 16, rv: rnd(-0.6, 0.6), a: 0.5 + d * 0.4, fv: 0 };
+    }
+    if (season === 'spring') return { ...base, y: top ? -size - rnd(0, H * 0.2) : rnd(0, H), vy: rnd(22, 40), sw: rnd(0.5, 1.2), amp: 30, rv: rnd(-1.2, 1.2), a: rnd(0.75, 0.95), fv: rnd(1.5, 3) };
+    if (season === 'autumn') return { ...base, y: top ? -size - rnd(0, H * 0.2) : rnd(0, H), vy: rnd(26, 46), sw: rnd(0.6, 1.4), amp: 42, rv: rnd(-1.6, 1.6), a: rnd(0.85, 1), fv: rnd(1.2, 2.6) };
+    // yoz: sekin suzuvchi yulduzcha, miltillaydi
+    return { ...base, y: rnd(0, H), vy: rnd(-12, 6), sw: rnd(0.3, 0.8), amp: 22, rv: rnd(-0.25, 0.25), a: 1, fv: 0, tws: rnd(1.2, 2.8) };
+  };
+  function fill() { splashes = []; const c = CFG[season].n; parts = Array.from({ length: Math.round(Math.min(c[1], Math.max(c[0], W * H / c[2]))) }, () => mk(false)); }
+  function resize() { dpr = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); build(); fill(); }
+  function rainFrame(dt) {
+    const dark = isDark(), rgb = dark ? '190,215,255' : '62,110,185';
+    cx.lineCap = 'round';
+    for (const p of parts) {
+      p.y += p.vy * dt; p.x += RAIN_VX * (p.vy / 700) * dt;
+      if (p.y > H + 10) { if (Math.random() < 0.18) splashes.push({ x: p.x, y: H - rnd(2, 10), t: 0 }); Object.assign(p, mkRain(true)); }
+      const k = RAIN_VX / p.vy;
+      cx.strokeStyle = `rgba(${rgb},${p.a})`; cx.lineWidth = p.w;
+      cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x - k * p.len, p.y - p.len); cx.stroke();
+    }
+    splashes = splashes.filter(s => (s.t += dt) < 0.45);
+    for (const s of splashes) {
+      const r = s.t / 0.45; cx.strokeStyle = `rgba(${rgb},${0.5 * (1 - r)})`; cx.lineWidth = 1;
+      cx.beginPath(); cx.ellipse(s.x, s.y, 2 + r * 9, 1 + r * 3, 0, 0, 6.2832); cx.stroke();
+    }
   }
   function frame(t) {
     const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
-    const th = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-    if (th !== spriteTheme) buildSprites();
+    if (key !== season + (isDark() ? 'd' : 'l')) build();
     cx.clearRect(0, 0, W, H);
-    for (const f of flakes) {
-      f.y += f.vy * dt; f.ph += f.sw * dt; f.rot += f.rv * dt;
-      const x = f.x + Math.sin(f.ph) * 16;
-      if (f.y - f.size > H) Object.assign(f, mk(true));
-      cx.save(); cx.globalAlpha = f.a; cx.translate(x, f.y); cx.rotate(f.rot);
-      cx.drawImage(sprites[f.si], -f.size / 2, -f.size / 2, f.size, f.size);
+    if (season === 'spring') { rainFrame(dt); raf = requestAnimationFrame(frame); return; }
+    for (const p of parts) {
+      p.y += p.vy * dt; p.ph += p.sw * dt; p.rot += p.rv * dt; p.fl += p.fv * dt;
+      const x = p.x + Math.sin(p.ph) * p.amp;
+      if (p.vy > 0 ? p.y - p.size > H : p.y + p.size < 0) { Object.assign(p, mk(true)); if (season === 'summer') p.y = p.vy < 0 ? H + p.size : -p.size; }
+      let alpha = p.a;
+      cx.save(); cx.translate(x, p.y);
+      if (season === 'summer') { p.tw += p.tws * dt; alpha = 0.25 + 0.75 * Math.pow((Math.sin(p.tw) + 1) / 2, 1.6); const sc = 0.7 + 0.5 * alpha; cx.scale(sc, sc); cx.rotate(p.rot); }
+      else { cx.rotate(p.rot); if (season !== 'winter') cx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(p.fl))); }
+      cx.globalAlpha = alpha;
+      const im = sprites[p.si][p.vi % sprites[p.si].length], sz = season === 'summer' ? p.size * 1.6 : p.size;
+      cx.drawImage(im, -sz / 2, -sz / 2, sz, sz);
       cx.restore();
     }
     raf = requestAnimationFrame(frame);
@@ -360,13 +430,38 @@ function nav(items, cur, onGo) {
   const start = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
   addEventListener('resize', resize);
-  document.addEventListener('visibilitychange', () => document.hidden ? stop() : (cv.style.display !== 'none' && start()));
-  const SNOW_KEY = 'gg_snow';
-  const setSnow = on => { cv.style.display = on ? '' : 'none'; if (on) start(); else stop(); };
-  window.setSnow = on => { store.set(SNOW_KEY, on ? '1' : '0'); setSnow(on); };
+  document.addEventListener('visibilitychange', () => document.hidden ? stop() : (on && start()));
+  const apply = (isOn, s) => {
+    on = !!isOn;
+    if (s && CFG[s] && s !== season) { season = s; build(); fill(); }
+    cv.style.display = on ? '' : 'none'; if (on) start(); else stop();
+  };
+  window.setSnow = isOn => { store.set('gg_snow', isOn ? '1' : '0'); apply(isOn); };
+  window.setSeason = s => { store.set('gg_season', s); apply(on, s); };
+  const month = new Date(Date.now() + 5 * 3600e3).getUTCMonth() + 1;
+  season = store.get('gg_season', '') || (month === 12 || month <= 2 ? 'winter' : month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'autumn');
+  if (!CFG[season]) season = 'winter';
   resize();
-  setSnow(store.get(SNOW_KEY, '1') !== '0');
-  const sync = () => api('/settings').then(s => window.setSnow(!!s.snow)).catch(() => {});
+  apply(store.get('gg_snow', '1') !== '0', season);
+  const sync = () => api('/settings').then(s => { store.set('gg_snow', s.snow ? '1' : '0'); store.set('gg_season', s.season_eff); apply(s.snow, s.season_eff); }).catch(() => {});
   sync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 })();
+
+
+/* ---------- Yandex Maps / Navigator: marshrut ---------- */
+const yaUrl = (to, from) => {
+  if (!to) return '';
+  if (to.lat != null && to.lon != null) return `https://yandex.com/maps/?rtext=${from && from.lat != null ? from.lat + ',' + from.lon : ''}~${to.lat},${to.lon}&rtt=auto`;
+  return to.text ? `https://yandex.com/maps/?text=${encodeURIComponent(to.text + ', G\'ijduvon')}` : '';
+};
+const yaNavi = to => to && to.lat != null ? `yandexnavi://build_route_on_map?lat_to=${to.lat}&lon_to=${to.lon}` : '';
+function mapBtns(o) {
+  const p = o.partner || {}, home = { lat: o.lat, lon: o.lon, text: o.address_text };
+  const toP = p.lat != null && o.status === 'COURIER_ASSIGNED';
+  const dest = toP ? { lat: p.lat, lon: p.lon } : home;
+  const from = toP ? null : (p.lat != null ? { lat: p.lat, lon: p.lon } : null);
+  const web = yaUrl(dest, from), navi = yaNavi(dest.lat != null ? dest : null);
+  if (!web) return '';
+  return `<div class="map-btns"><a class="btn s sec" target="_blank" rel="noopener" href="${esc(web)}">${ic('map')} ${toP ? 'Hamkorga yo\'l' : 'Yandex xarita'}</a>${navi ? `<a class="btn s sec" href="${esc(navi)}">${ic('truck')} Navigator</a>` : ''}</div>`;
+}

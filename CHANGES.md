@@ -89,3 +89,10 @@ Onlayn to'lov webhooklari, avtomatik kuryer taqsimoti, jonli GPS kuzatuvi, WebSo
 - Shaklga mos skeletonlar (hamkor kartasi, hamkor sahifasi, buyurtma, savat, checkout) — yorug' va qorong'u mavzuda.
 - Sahifaga kirganda kartalar ketma-ket silliq paydo bo'ladi; savatga qo'shilganda hisoblagich "pop" qiladi, "Savatni ko'rish" tugmasi pastdan chiqadi; tugmalar bosilganda siqiladi; oynalar (sheet) silliq ochiladi. "Harakatni kamaytirish" sozlamasi hurmat qilinadi.
 - Savat sahifasida pastki menyu endi yo'qolmaydi; "Keyingisi" paneli menyu ustida turadi (checkout sahifasida menyu yashirin).
+- Yandex Maps marshrut: kuryer va admin buyurtmasida 'Yandex xarita' va 'Navigator' tugmalari (hamkorga yo'l -> mijozga yo'l). GPS bo'lmasa manzil matni bo'yicha qidiradi.
+- Savat paneli ixcham: chapda yetkazib berish narxi/zona (bosilsa zona tanlanadi), o'ngda 'Keyingisi'. Km tarifli zonada 'bepul' o'rniga '2 000 so'm/km' ko'rinadi.
+
+## v12 — Fasl effektlari
+- 4 fasl: Qish (qor parchasi), Bahor (gilos gul bargi), Yoz (yaltiroq yulduzcha), Kuz (xazon barglar). Yorug' va qorong'u mavzuda ishlaydi.
+- Admin → Sozlama: effektni yoqish/o'chirish va fasl tanlash (Avto = O'zbekiston sanasiga qarab: dek-fev qish, mar-may bahor, iyun-avg yoz, sen-noy kuz).
+- Bahor effekti: yomg'ir (tomchilar va yerga tushganda to'lqincha).

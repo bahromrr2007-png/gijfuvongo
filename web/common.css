@@ -557,3 +557,26 @@ body.nonav[data-app=user] #app,[data-app=user] body.nonav #app{padding-bottom:ca
 body:not(.nonav) #app.cart-pg{padding-bottom:calc(290px + var(--safe))}
 [data-app=user] #app.cart-pg .co-bar.cart-bar{bottom:calc(88px + var(--safe));left:12px;right:12px;width:auto;max-width:536px;border-radius:26px;padding:14px 14px 14px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.12)}
 [data-theme=dark][data-app=user] #app.cart-pg .co-bar.cart-bar{background:#0d0d0d}
+
+.map-btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.map-btns .btn{flex:1;min-width:130px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+
+/* savat paneli: ixcham */
+[data-app=user] #app.cart-pg .co-bar.cart-bar{padding:12px}
+[data-app=user] .cart-bar .co-note.full{margin-bottom:10px}
+[data-app=user] .cart-bar .co-bar-row{gap:12px}
+[data-app=user] .cb-info{flex:none;max-width:44%;background:none;border:0;padding:0 4px;text-align:left;color:var(--text);display:flex;flex-direction:column;gap:2px;min-width:0}
+[data-app=user] .cb-info small{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-app=user] .cb-info b{font-size:15px;font-weight:750;display:flex;align-items:center;gap:2px;line-height:1.2}
+[data-app=user] .cb-info b svg{width:16px;height:16px;color:var(--mute);flex:none}
+[data-app=user] .cb-next{min-height:52px;font-size:16px;padding:0 14px;white-space:nowrap}
+
+/* savat paneli: yetkazib berish tepada, "Keyingisi" pastda */
+[data-app=user] .cart-bar .co-bar-row{flex-direction:column;align-items:stretch;gap:10px}
+[data-app=user] .cart-bar .cb-info{max-width:none;width:100%;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:2px 6px}
+[data-app=user] .cart-bar .cb-info small{font-size:14px;flex:1}
+[data-app=user] .cart-bar .cb-info b{font-size:16px;flex:none;color:var(--acc-t,var(--acc))}
+[data-app=user] .cart-bar .cb-next{width:100%;flex:none;min-height:54px;font-size:17px}
+[data-app=user] #app.cart-pg{--x:0}
+body:not(.nonav) #app.cart-pg{padding-bottom:calc(310px + var(--safe))}
+
+[data-app=admin] .ad-set.col{flex-direction:column;align-items:stretch;gap:8px;padding-top:4px}

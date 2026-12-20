@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import bots, config as C
 from .db import (AuditLog, AuthToken, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Zone, now)
 from .security import hash_password, new_token, token_hash, validate_init_data, verify_password
-from .services import calc_fee, TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
+from .services import uz_now, calc_fee, TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
 
 router = APIRouter(prefix="/api/v1")
 TOKENS = {"user": C.USER_BOT_TOKEN, "partner": C.PARTNER_BOT_TOKEN, "admin": C.ADMIN_BOT_TOKEN, "courier": C.COURIER_BOT_TOKEN}
@@ -112,6 +112,8 @@ def order_out(o: Order, view="customer", history=None):
         "items": [{"name_uz": i.name_uz, "name_ru": i.name_ru, "price": i.unit_price, "qty": i.qty, "total": i.line_total} for i in o.items],
         "next": [n for n, a in TRANSITIONS.get(o.status, {}).items() if view in a],
     }
+    if view in ("courier", "admin") and o.partner.lat is not None and o.partner.lon is not None:
+        d["partner"].update(lat=o.partner.lat, lon=o.partner.lon)
     if view != "partner":  # hamkor mijoz manzili va telefonini ko'rmaydi
         d.update(phone=o.phone, address_text=o.address_text, lat=o.lat, lon=o.lon)
         d["courier"] = {"id": o.courier.id, "name": o.courier.name, "phone": o.courier.phone} if o.courier else None
@@ -203,12 +205,25 @@ async def logout(authorization: str = Header(""), s: AsyncSession = Depends(get_
 
 
 DEFAULT_SETTINGS = {"snow": "1", "orders_paused": "0"}
+SEASONS = ("auto", "winter", "spring", "summer", "autumn")
+
+
+def season_now() -> str:
+    """O'zbekiston vaqti bo'yicha hozirgi fasl."""
+    m = uz_now().month
+    return "winter" if m in (12, 1, 2) else "spring" if m in (3, 4, 5) else "summer" if m in (6, 7, 8) else "autumn"
 
 
 async def get_settings(s) -> dict:
     stored = {r.key: r.value for r in (await s.scalars(select(Setting))).all()}
     merged = {**DEFAULT_SETTINGS, **stored}
-    return {k: merged[k] == "1" for k in DEFAULT_SETTINGS}
+    out = {k: merged[k] == "1" for k in DEFAULT_SETTINGS}
+    season = stored.get("season", "auto")
+    if season not in SEASONS:
+        season = "auto"
+    out["season"] = season
+    out["season_eff"] = season_now() if season == "auto" else season
+    return out
 
 
 # ---------------------------------------------------------------- MIJOZ
@@ -861,6 +876,7 @@ async def a_audit(c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get
 class SettingsIn(BaseModel):
     snow: bool | None = None
     orders_paused: bool | None = None
+    season: str | None = Field(None, pattern="^(auto|winter|spring|summer|autumn)$")
 
 
 @router.get("/admin/settings")
@@ -876,7 +892,7 @@ async def a_settings_put(b: SettingsIn, c: Ctx = Depends(auth("admin")), s: Asyn
         if not row_:
             row_ = Setting(key=key)
             s.add(row_)
-        row_.value = "1" if val else "0"
+        row_.value = val if key == "season" else ("1" if val else "0")
         changed[key] = val
     if changed:
         audit(s, c, "settings", "settings", None, changed)
