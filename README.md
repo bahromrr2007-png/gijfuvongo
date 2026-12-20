@@ -56,20 +56,10 @@ gunzip -c backup_2026-01-01.sql.gz | docker compose exec -T db psql -U gijduvon 
 3. Admin paneldagi **Kuryerlar** bo'limida kuryer qo'shing; Telegram ID'sini kuryer botdagi `/id` orqali kiriting.
 4. Hamkor botidan mahsulotlar va menyuni sozlang. Admin panelda tarif zonalarini yarating.
 
-## Karta bilan onlayn to'lov (HamyonAPI)
-
-1. HamyonAPI panelidan `shop_id` va `shop_key` oling, `.env` ga `HAMYON_SHOP_ID`, `HAMYON_SHOP_KEY` yozing (kalitni hech qayerga yubormang). Ular bo'sh bo'lsa karta to'lovi o'chiq.
-2. HamyonAPI do'kon sozlamalarida callback manzillarini kiriting (ommaviy HTTPS):
-   - `prepare_url` = `https://DOMEN/api/v1/hamyon/prepare`
-   - `complete_url` = `https://DOMEN/api/v1/hamyon/complete`
-3. Jonli ishga tushirishdan oldin `docker compose run --rm app python -m scripts.hamyon_probe` bilan haqiqiy javob formatini tekshiring va kichik summa bilan sinab ko'ring.
-
-Mijoz karta raqami va aniq summani ko'radi, o'tkazadi, to'lov avtomatik tekshiriladi va buyurtma hamkorga ketadi. To'lov kelmasa buyurtma muddati o'tgach bekor bo'ladi. Karta bilan to'langan buyurtmani bekor qilish/qaytarish hozircha qo'lda (HamyonAPI orqali pul qaytarish integratsiyasi yo'q). Testlar: `pytest -q tests`.
-
 ## Buyurtma jarayoni
 
 `NEW → ACCEPTED → PREPARING → READY_FOR_PICKUP → COURIER_ASSIGNED → PICKED_UP → DELIVERED`.
-Qo'shimcha yakuniy holatlar: `REJECTED`, `CANCELLED`, `DELIVERY_FAILED`, `REFUNDED`. Karta bilan onlayn to'lovda buyurtma `AWAITING_PAYMENT` bilan boshlanadi: to'lov tasdiqlansa `NEW`, bo'lmasa `PAYMENT_EXPIRED`. Ruxsat etilgan o'tishlar `app/services.py` da belgilanadi va har bir o'zgarish `order_status_history` jadvaliga yoziladi.
+Qo'shimcha yakuniy holatlar: `REJECTED`, `CANCELLED`, `DELIVERY_FAILED`, `REFUNDED`. Ruxsat etilgan o'tishlar `app/services.py` da belgilanadi va har bir o'zgarish `order_status_history` jadvaliga yoziladi.
 
 ## Profil va fayllar
 
@@ -87,7 +77,7 @@ Mijoz profili ism, telefon, manzil va GPS koordinatalarini saqlaydi. Buyurtma pa
 - Login: IP, (IP+login) va login bo'yicha urinishlar cheklanadi; hisob boshiga ko'pi bilan 10 ta qurilma tokeni saqlanadi.
 - Buyurtma: 10 daqiqada 5 tadan va 3 tadan ortiq kutilayotgan buyurtma rad etiladi; km tarifli zonada GPS majburiy.
 - Mahalliy API/Docker portini internetga to'g'ridan-to'g'ri ochmang: HTTPS proksi orqali foydalaning (`APP_BIND=127.0.0.1`).
-- HTTPS, tokenlar va DB parolini deploymentdan oldin sozlang. Avtomatik kuryer taqsimoti va jonli GPS kuzatuvi bu MVP tarkibiga kirmaydi.
+- HTTPS, tokenlar va DB parolini deploymentdan oldin sozlang. Onlayn to'lov, avtomatik kuryer taqsimoti va jonli GPS kuzatuvi bu MVP tarkibiga kirmaydi.
 
 ## Mijoz ilovasi dizayni
 

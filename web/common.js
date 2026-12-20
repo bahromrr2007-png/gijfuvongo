@@ -78,7 +78,6 @@ const P = {
   wallet: ['M4.5 7.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V8.5a2 2 0 0 1 2-2h10M16 13.4h.01', 'M4.5 7.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V8.5a2 2 0 0 1 2-2z'],
   chat: ['M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5zM8.5 11h.01M12 11h.01M15.5 11h.01', 'M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z'],
   cash: ['M3.5 7h17v10h-17zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM6.5 12h.01M17.5 12h.01', 'M3.5 7h17v10h-17z'],
-  copy: ['M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9', ''],
   refresh: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2',
 };
 const ic = n => {
@@ -143,8 +142,6 @@ const ERR = {
   admin_only: "Buni faqat administrator o'zgartira oladi", bad_login: "Login yoki parol noto'g'ri",
   location_required: "Yetkazish narxi uchun joylashuvni (GPS) aniqlang", too_many_orders: "Juda ko'p buyurtma. Birozdan so'ng urinib ko'ring", too_many_requests: "Juda tez-tez so'rov. Birozdan so'ng urinib ko'ring", conflict: "Qayta urinib ko'ring", payload_too_large: "Fayl juda katta", bad_kind: "Tur noto'g'ri", too_many_attempts: "Juda ko'p urinish. 10 daqiqadan so'ng qayta urinib ko'ring", bad_login_format: "Login 3-30 ta belgi: lotin harflari, raqam, nuqta, tag chiziq",
   bad_password: "Parol kamida 6 ta belgidan iborat bo'lsin",
-  card_unavailable: "Karta bilan to'lov hozir mavjud emas. Naqd to'lovni tanlang", payment_pending: "Avval oldingi to'lovni yakunlang yoki Buyurtmalar bo'limida bekor qiling",
-  payment_unavailable: "To'lovni ochib bo'lmadi. Birozdan so'ng qayta urinib ko'ring yoki naqd to'lovni tanlang",
 };
 const errMsg = e => ERR[e.message] || (/^bad_/.test(e.message) ? "Maydonlarni tekshiring" : "Xatolik. Qayta urinib ko'ring");
 async function api(path, o = {}) {
@@ -276,12 +273,12 @@ function themeSeg(lbl = ['Avto', "Yorug'", "Qorong'u"]) {
 function bindTheme(root = document) {
   root.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setTheme(b.dataset.th); tap(); root.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); });
 }
-const STATUS_UZ = { NEW: 'Yangi', ACCEPTED: 'Qabul qilindi', PREPARING: 'Tayyorlanmoqda', READY_FOR_PICKUP: 'Tayyor', COURIER_ASSIGNED: 'Kuryer biriktirildi', PICKED_UP: "Yo'lda", DELIVERED: 'Yetkazildi', REJECTED: 'Rad etildi', CANCELLED: 'Bekor qilindi', DELIVERY_FAILED: 'Yetkazilmadi', REFUNDED: 'Qaytarildi', AWAITING_PAYMENT: "To'lov kutilmoqda", PAYMENT_EXPIRED: "To'lanmadi" };
-const STATUS_RU = { NEW: 'Новый', ACCEPTED: 'Принят', PREPARING: 'Готовится', READY_FOR_PICKUP: 'Готов', COURIER_ASSIGNED: 'Курьер назначен', PICKED_UP: 'В пути', DELIVERED: 'Доставлен', REJECTED: 'Отклонён', CANCELLED: 'Отменён', DELIVERY_FAILED: 'Не доставлен', REFUNDED: 'Возврат', AWAITING_PAYMENT: 'Ожидает оплаты', PAYMENT_EXPIRED: 'Не оплачен' };
-const STATUS_EMOJI = { NEW: '🆕', ACCEPTED: '✅', PREPARING: '👨‍🍳', READY_FOR_PICKUP: '📦', COURIER_ASSIGNED: '🛵', PICKED_UP: '🚚', DELIVERED: '🎉', REJECTED: '❌', CANCELLED: '🚫', DELIVERY_FAILED: '⚠️', REFUNDED: '💸', AWAITING_PAYMENT: '💳', PAYMENT_EXPIRED: '⌛' };
+const STATUS_UZ = { NEW: 'Yangi', ACCEPTED: 'Qabul qilindi', PREPARING: 'Tayyorlanmoqda', READY_FOR_PICKUP: 'Tayyor', COURIER_ASSIGNED: 'Kuryer biriktirildi', PICKED_UP: "Yo'lda", DELIVERED: 'Yetkazildi', REJECTED: 'Rad etildi', CANCELLED: 'Bekor qilindi', DELIVERY_FAILED: 'Yetkazilmadi', REFUNDED: 'Qaytarildi' };
+const STATUS_RU = { NEW: 'Новый', ACCEPTED: 'Принят', PREPARING: 'Готовится', READY_FOR_PICKUP: 'Готов', COURIER_ASSIGNED: 'Курьер назначен', PICKED_UP: 'В пути', DELIVERED: 'Доставлен', REJECTED: 'Отклонён', CANCELLED: 'Отменён', DELIVERY_FAILED: 'Не доставлен', REFUNDED: 'Возврат' };
+const STATUS_EMOJI = { NEW: '🆕', ACCEPTED: '✅', PREPARING: '👨‍🍳', READY_FOR_PICKUP: '📦', COURIER_ASSIGNED: '🛵', PICKED_UP: '🚚', DELIVERED: '🎉', REJECTED: '❌', CANCELLED: '🚫', DELIVERY_FAILED: '⚠️', REFUNDED: '💸' };
 const stLabel = (s, lang = 'uz') => (lang === 'ru' ? STATUS_RU : STATUS_UZ)[s] || s;
-const stClass = s => s === 'DELIVERED' ? 'ok' : ['REJECTED', 'CANCELLED', 'DELIVERY_FAILED', 'REFUNDED', 'PAYMENT_EXPIRED'].includes(s) ? 'bad' : (s === 'NEW' || s === 'AWAITING_PAYMENT') ? 'warn' : '';
-const STATUS_IC = { NEW: 'bell', ACCEPTED: 'check', PREPARING: 'utensils', READY_FOR_PICKUP: 'box', COURIER_ASSIGNED: 'truck', PICKED_UP: 'truck', DELIVERED: 'check', REJECTED: 'close', CANCELLED: 'close', DELIVERY_FAILED: 'clock', REFUNDED: 'wallet', AWAITING_PAYMENT: 'wallet', PAYMENT_EXPIRED: 'clock' };
+const stClass = s => s === 'DELIVERED' ? 'ok' : ['REJECTED', 'CANCELLED', 'DELIVERY_FAILED', 'REFUNDED'].includes(s) ? 'bad' : s === 'NEW' ? 'warn' : '';
+const STATUS_IC = { NEW: 'bell', ACCEPTED: 'check', PREPARING: 'utensils', READY_FOR_PICKUP: 'box', COURIER_ASSIGNED: 'truck', PICKED_UP: 'truck', DELIVERED: 'check', REJECTED: 'close', CANCELLED: 'close', DELIVERY_FAILED: 'clock', REFUNDED: 'wallet' };
 const badge = (s, lang) => `<span class="badge ${stClass(s)}">${ic(STATUS_IC[s] || 'clock')}${esc(stLabel(s, lang))}</span>`;
 function bars(series) {
   const mx = Math.max(1, ...series.map(x => x.revenue));

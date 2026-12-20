@@ -1,17 +1,5 @@
 # O'zgarishlar va tuzatishlar
 
-## v9: karta bilan onlayn to'lov (HamyonAPI)
-
-- **Yangi to'lov turi `card_online`:** mijoz checkout'da "Naqd" yoki "Karta bilan onlayn" tanlaydi. Karta tanlansa buyurtma `AWAITING_PAYMENT` holatida yaratiladi, ilova karta raqami, **aniq summa** va taymerni ko'rsatadi. HamyonAPI band summa uchun 1-100 so'm qo'shishi mumkin, shuning uchun har doim ko'rsatilgan summani o'tkazish kerak.
-- **To'lov tasdiqlanmaguncha hamkor, admin va kuryer buyurtmani ko'rmaydi** va xabar olmaydi; hisobotlarga ham kirmaydi. Tasdiqdan keyin `NEW` holatiga o'tadi va odatdagi oqim boshlanadi.
-- **Tasdiqlash faqat serverdan:** `/api/v1/hamyon/prepare` va `/complete` callback'lari imzo (`md5(shop_id+payment_id+amount+shop_key)`) va summa bo'yicha tekshiriladi, lekin buyurtma faqat HamyonAPI `/payment/status` javobi "to'langan" desa tasdiqlanadi. Takroriy callback qayta xabar yubormaydi.
-- **Callback yo'qolsa:** fon vazifasi har 15 soniyada kutilayotgan to'lovlarni tekshiradi; mijoz sahifasi ochiq bo'lsa har ~3 soniyada.
-- **Muddati o'tsa:** to'lov oynasi + 90 soniya o'tgach buyurtma `PAYMENT_EXPIRED` bo'ladi. HamyonAPI javob bermayotgan bo'lsa 10 daqiqagacha kutiladi (pul o'tgan bo'lishi mumkin). Kech kelgan to'lovda adminga ogohlantirish yuboriladi (qo'lda qaytarish kerak).
-- Bir mijozda bir vaqtda bitta to'lanmagan onlayn buyurtma bo'lishi mumkin; mijoz uni bekor qilishi mumkin.
-- Karta to'lovi `HAMYON_SHOP_ID`/`HAMYON_SHOP_KEY` bo'sh bo'lsa avtomatik o'chiq (faqat naqd).
-- `orders` jadvaliga `pay_id`, `pay_card`, `pay_amount`, `pay_expires` ustunlari (avtomatik migratsiya). `scripts/hamyon_probe.py` va `tests/test_card_payment.py` qo'shildi.
-- Cache-busting: `common.js?v=38`, `common.css?v=39`.
-
 ## v8: ish vaqti va hamkor huquqlari
 
 - **Ish vaqti:** har bir hamkorda `open_time` / `close_time` (O'zbekiston vaqti, UTC+5). Mavjud hamkorlarga avtomatik 09:00-23:00 qo'yiladi. Yarim tundan o'tadigan jadval (22:00-02:00) ishlaydi, ochilish va yopilish bir xil bo'lsa 24 soat. Admin paneli Hamkorlar bo'limida o'zgartiriladi.
