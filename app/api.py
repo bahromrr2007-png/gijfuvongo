@@ -106,7 +106,7 @@ def iso(d):
 def order_out(o: Order, view="customer", history=None):
     d = {
         "id": o.id, "status": o.status, "created_at": iso(o.created_at), "partner": {"id": o.partner_id, "name": o.partner.name},
-        "subtotal": o.subtotal, "delivery_fee": o.delivery_fee, "grand_total": o.grand_total,
+        "subtotal": o.subtotal, "delivery_fee": o.delivery_fee, "delivery_note": o.delivery_note or "", "grand_total": o.grand_total,
         "payment_method": o.payment_method, "payment_status": o.payment_status, "note": o.note,
         "customer_name": o.customer_name, "rating": o.rating, "review": o.review,
         "items": [{"name_uz": i.name_uz, "name_ru": i.name_ru, "price": i.unit_price, "qty": i.qty, "total": i.line_total} for i in o.items],
@@ -358,7 +358,7 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
     profile_name = (cu.name or c.name).strip()
     o = Order(customer_tg=c.uid, customer_name=profile_name, phone=b.phone, partner=partner, zone_id=zone.id, subtotal=sub,
-              delivery_fee=fee, grand_total=sub + fee, payment_method=b.payment_method, address_text=b.address_text,
+              delivery_fee=fee, delivery_note=(zone.note or "") if not fee else "", grand_total=sub + fee, payment_method=b.payment_method, address_text=b.address_text,
               lat=b.lat, lon=b.lon, note=b.note, idem_key=key,
               items=[OrderItem(product_id=p.id, name_uz=p.name_uz, name_ru=p.name_ru, unit_price=p.price, qty=qty[p.id],
                                line_total=p.price * qty[p.id]) for p in prods])
@@ -381,7 +381,7 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     msg = (f"🛎 <b>Yangi buyurtma #{o.id}</b>\n🏪 {pname}\n\n{lines}\n\n💰 Mahsulotlar: <b>{money(sub)}</b>"
            + (f"\n🗒 Izoh: {html.escape(b.note)}" if b.note else ""))
     bots.spawn(bots.notify("partner", partner.owner_tg_id, msg))
-    adm = (msg + f"\n🚚 Yetkazish: {money(fee)}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
+    adm = (msg + f"\n🚚 Yetkazish: {money(fee) if fee else (zone.note or "—")}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
            f"📞 {html.escape(b.phone)}\n👤 {html.escape(profile_name or '-')}")
     for a in C.ADMIN_IDS:
         bots.spawn(bots.notify("admin", a, adm))

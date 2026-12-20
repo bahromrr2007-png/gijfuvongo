@@ -102,6 +102,7 @@ class Order(Base):
     status: Mapped[str] = mapped_column(String(24), default="NEW", index=True)
     subtotal: Mapped[int] = mapped_column(Integer)
     discount_total: Mapped[int] = mapped_column(Integer, default=0)
+    delivery_note: Mapped[str] = mapped_column(String(300), default="")  # buyurtma paytidagi zona tarif matni
     delivery_fee: Mapped[int] = mapped_column(Integer)
     grand_total: Mapped[int] = mapped_column(Integer)
     payment_method: Mapped[str] = mapped_column(String(20), default="cash")
@@ -192,6 +193,9 @@ def migrate_legacy_schema(conn):
             "lat": "DOUBLE PRECISION" if IS_POSTGRES else "FLOAT",
             "lon": "DOUBLE PRECISION" if IS_POSTGRES else "FLOAT",
         },
+        "orders": {
+            "delivery_note": "VARCHAR(300) NOT NULL DEFAULT ''",
+        },
         "delivery_zones": {
             "per_km": "INTEGER NOT NULL DEFAULT 0",
             "note": "VARCHAR(300) NOT NULL DEFAULT ''",
@@ -212,6 +216,8 @@ def migrate_legacy_schema(conn):
             if column not in existing:
                 conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
                 existing.add(column)
+    if "orders" in tables and "delivery_zones" in tables:  # eski buyurtmalar uchun tarif matnini zonadan to'ldirish
+        conn.exec_driver_sql("UPDATE orders SET delivery_note = COALESCE((SELECT note FROM delivery_zones z WHERE z.id = orders.zone_id), '') WHERE delivery_note = '' AND delivery_fee = 0")
     for table in ("partners", "couriers"):  # login takrorlanmasin (NULL lar bir necha marta bo'lishi mumkin)
         if table in tables:
             conn.exec_driver_sql(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_login ON {table} (login)")
