@@ -71,7 +71,12 @@ Mijoz profili ism, telefon, manzil va GPS koordinatalarini saqlaydi. Buyurtma pa
 - Admin panelga faqat `ADMIN_IDS` ro'yxatidagi ID'lar kira oladi.
 - Hamkor faqat o'z buyurtmalari va mahsulotlarini ko'radi; mijozning telefoni va aniq manzili hamkorga uzatilmaydi.
 - Narx backendda qayta hisoblanadi; `Idempotency-Key` takroriy buyurtmalarni kamaytiradi.
-- `DEV_MODE=1` faqat lokal sinov uchun; productionda `0` qoldiring.
+- `DEV_MODE=1` faqat lokal sinov uchun va faqat to'g'ridan-to'g'ri loopback so'rovlarda ishlaydi (tunnel/proksi orqali kelganda rad etiladi); productionda baribir `0` qoldiring.
+- Proksi ortida bo'lsangiz `.env` da `TRUST_PROXY=1` qiling, aks holda `0` qoldiring.
+- API hujjatlari (`/docs`, `/openapi.json`) o'chirilgan; so'rov hajmi 8 MB bilan cheklangan; CSP va boshqa xavfsizlik sarlavhalari qo'shilgan.
+- Login: IP, (IP+login) va login bo'yicha urinishlar cheklanadi; hisob boshiga ko'pi bilan 10 ta qurilma tokeni saqlanadi.
+- Buyurtma: 10 daqiqada 5 tadan va 3 tadan ortiq kutilayotgan buyurtma rad etiladi; km tarifli zonada GPS majburiy.
+- Mahalliy API/Docker portini internetga to'g'ridan-to'g'ri ochmang: HTTPS proksi orqali foydalaning (`APP_BIND=127.0.0.1`).
 - HTTPS, tokenlar va DB parolini deploymentdan oldin sozlang. Onlayn to'lov, avtomatik kuryer taqsimoti va jonli GPS kuzatuvi bu MVP tarkibiga kirmaydi.
 
 ## Mijoz ilovasi dizayni

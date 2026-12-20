@@ -1,5 +1,7 @@
+import asyncio
 import html
 import json
+import math
 import re
 import time
 from datetime import datetime, timedelta
@@ -66,12 +68,32 @@ async def token_ctx(s, kind: str, authorization: str) -> Ctx:
     return Ctx(uid, {"id": uid, "first_name": obj.name}, courier=obj)
 
 
+def client_ip(request: Request) -> str:
+    """Mijoz IP'si. Proksi sarlavhalariga faqat TRUST_PROXY=1 bo'lsagina ishonamiz (aks holda soxtalashtirish mumkin)."""
+    if C.TRUST_PROXY:
+        ip = request.headers.get("cf-connecting-ip", "").strip()
+        if not ip:
+            chain = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+            ip = chain[-1] if chain else ""  # eng o'ng yozuvni proksining o'zi qo'shgan
+        if ip:
+            return ip[:64]
+    return request.client.host if request.client else "?"
+
+
+def dev_request_ok(request: Request) -> bool:
+    """DEV_MODE kirishi faqat to'g'ridan-to'g'ri lokal (loopback) so'rovlarga ruxsat; tunnel/proksi orqali kelganiga yo'q."""
+    h = request.headers
+    if h.get("x-forwarded-for") or h.get("cf-connecting-ip") or h.get("forwarded") or h.get("x-real-ip"):
+        return False
+    return (request.client.host if request.client else "") in ("127.0.0.1", "::1")
+
+
 def auth(kind: str):
-    async def dep(x_init_data: str = Header(""), x_dev_user: str = Header(""), authorization: str = Header(""),
+    async def dep(request: Request, x_init_data: str = Header(""), x_dev_user: str = Header(""), authorization: str = Header(""),
                   s: AsyncSession = Depends(get_session)):
         if kind in ("partner", "courier"):
             return await token_ctx(s, kind, authorization)
-        if C.DEV_MODE and x_dev_user.isdigit():
+        if C.DEV_MODE and x_dev_user.isdigit() and dev_request_ok(request):
             user = {"id": int(x_dev_user), "first_name": "Dev"}
         else:
             try:
@@ -87,6 +109,11 @@ def auth(kind: str):
             raise HTTPException(403, "not_admin")
         return Ctx(uid, user, partner, courier)
     return dep
+
+
+def _like(q: str) -> str:
+    """ILIKE uchun maxsus belgilarni (%, _) escape qiladi."""
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 def case_delivered():
@@ -144,8 +171,12 @@ async def change_status(s, o: Order, new: str, actor: str, uid: int, note: str =
         bots.spawn(bots.notify("partner", o.partner.owner_tg_id, f"🚫 <b>Buyurtma #{o.id}</b>\nMijoz buyurtmani bekor qildi"))
 
 
-async def load_order(s, oid):
-    o = await s.get(Order, oid)
+async def load_order(s, oid, lock: bool = False):
+    """lock=True: qatorni tranzaksiya oxirigacha qulflaydi (bir vaqtdagi holat o'zgarishlari to'qnashmasligi uchun)."""
+    if lock:
+        o = await s.scalar(select(Order).where(Order.id == oid).with_for_update(of=Order).execution_options(populate_existing=True))
+    else:
+        o = await s.get(Order, oid)
     if not o:
         raise HTTPException(404, "order_not_found")
     return o
@@ -153,12 +184,26 @@ async def load_order(s, oid):
 
 # ---------------------------------------------------------------- LOGIN (hamkor / kuryer)
 _FAILS: dict[str, list[float]] = {}
+_FAILS_MAX = 50_000
 
 
 def _rate_ok(key: str, limit: int = 8, window: int = 600) -> bool:
     t = time.time()
+    if len(_FAILS) > _FAILS_MAX // 2:  # xotira o'sib ketmasligi uchun eskirgan yozuvlarni tozalash
+        for k in [k for k, v in _FAILS.items() if not v or t - v[-1] > window]:
+            _FAILS.pop(k, None)
+    if key not in _FAILS and len(_FAILS) >= _FAILS_MAX:
+        return False
     _FAILS[key] = fresh = [x for x in _FAILS.get(key, []) if t - x < window]
     return len(fresh) < limit
+
+
+def _rate_take(key: str, limit: int, window: int) -> bool:
+    """Chegaradan oshmagan bo'lsa urinishni hisobga olib True qaytaradi."""
+    if not _rate_ok(key, limit, window):
+        return False
+    _FAILS[key].append(time.time())
+    return True
 
 
 class LoginIn(BaseModel):
@@ -169,18 +214,20 @@ class LoginIn(BaseModel):
 
 @router.post("/login")
 async def login(b: LoginIn, request: Request, x_init_data: str = Header(""), s: AsyncSession = Depends(get_session)):
-    ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?"))
+    ip = client_ip(request)
     lg = b.login.strip().lower()
-    keys = (f"ip:{ip}", f"lg:{lg}")
-    if not all(_rate_ok(k) for k in keys):
+    # IP bo'yicha umumiy, (IP+login) bo'yicha qat'iy, login bo'yicha keng limit: begona odam loginni bloklab qo'ya olmaydi
+    limits = ((f"ip:{ip}", 30), (f"ipl:{ip}:{lg}", 8), (f"lg:{lg}", 60))
+    if not all([_rate_ok(k, n) for k, n in limits]):
         raise HTTPException(429, "too_many_attempts")
+    keys = [k for k, _ in limits]
     model = Partner if b.role == "partner" else Courier
     obj = await s.scalar(select(model).where(model.login == lg, model.is_active == True))  # noqa
     if not obj or not verify_password(b.password, obj.password_hash):
         for k in keys:
             _FAILS.setdefault(k, []).append(time.time())
         raise HTTPException(401, "bad_login")
-    _FAILS.pop(f"lg:{lg}", None)
+    _FAILS.pop(f"ipl:{ip}:{lg}", None)
     # Telegram ichida kirilgan bo'lsa, bot xabarnomalari uchun ID ni avtomatik eslab qolamiz (majburiy emas)
     try:
         tg = validate_init_data(x_init_data, TOKENS[b.role])["id"]
@@ -189,6 +236,11 @@ async def login(b: LoginIn, request: Request, x_init_data: str = Header(""), s: 
             setattr(obj, field, tg)
     except Exception:
         pass
+    await s.execute(delete(AuthToken).where(AuthToken.expires_at < now()))  # muddati o'tgan tokenlarni tozalash
+    stale = (await s.scalars(select(AuthToken.id).where(AuthToken.role == b.role, AuthToken.subject_id == obj.id)
+                             .order_by(AuthToken.id.desc()).offset(9))).all()  # bitta hisobga ko'pi bilan 10 ta qurilma
+    if stale:
+        await s.execute(delete(AuthToken).where(AuthToken.id.in_(stale)))
     token = new_token()
     s.add(AuthToken(token_hash=token_hash(token), role=b.role, subject_id=obj.id, expires_at=now() + timedelta(days=TOKEN_DAYS)))
     await s.commit()
@@ -260,6 +312,9 @@ async def partners(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get
 
 @router.get("/partners/{pid}/products")
 async def partner_products(pid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    pr = await s.get(Partner, pid)
+    if not pr or not pr.is_active:
+        raise HTTPException(404, "partner_not_found")
     rows = (await s.scalars(select(Product).where(Product.partner_id == pid, Product.is_deleted == False).order_by(Product.category, Product.id))).all()  # noqa
     return [{"id": p.id, "category": p.category, "name_uz": p.name_uz, "name_ru": p.name_ru, "description": p.description,
              "price": p.price, "image_url": p.image_url, "is_available": p.is_available} for p in rows]
@@ -283,25 +338,59 @@ async def quote(partner_id: int, zone_id: int, lat: float | None = None, lon: fl
     return {"fee": fee, "km": km}
 
 
+_GEO_CACHE: dict[tuple[float, float], tuple[float, dict]] = {}
+_GEO_LOCK = asyncio.Lock()
+_GEO_LAST = [0.0]
+
+
 @router.get("/geocode")
 async def geocode(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), c: Ctx = Depends(auth("user"))):
-    """Koordinatadan manzil matni (OpenStreetMap). Topilmasa bo'sh qaytadi - mijoz o'zi yozadi."""
-    import asyncio, urllib.request
+    """Koordinatadan manzil matni (OpenStreetMap). Topilmasa bo'sh qaytadi - mijoz o'zi yozadi.
+    Nominatim siyosati (sekundiga 1 so'rov) uchun kesh + navbat; foydalanuvchiga daqiqasiga 20 ta."""
+    import urllib.request
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        raise HTTPException(422, "bad_coords")
+    if not _rate_take(f"geo:{c.uid}", 20, 60):
+        raise HTTPException(429, "too_many_requests")
+    ck = (round(lat, 4), round(lon, 4))
+    hit = _GEO_CACHE.get(ck)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1]
+
     def fetch():
         req = urllib.request.Request(
             f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=uz,ru&lat={lat}&lon={lon}",
             headers={"User-Agent": "GijduvonGo/1.0"})
         with urllib.request.urlopen(req, timeout=5) as r:
-            return json.loads(r.read().decode())
+            return json.loads(r.read(200_000).decode())
     try:
-        j = await asyncio.to_thread(fetch)
+        async with _GEO_LOCK:
+            wait = 1.1 - (time.time() - _GEO_LAST[0])
+            if wait > 0:
+                await asyncio.sleep(wait)
+            _GEO_LAST[0] = time.time()
+            j = await asyncio.to_thread(fetch)
     except Exception:
         return {"address": ""}
     ad = j.get("address") or {}
     street = ad.get("road") or ad.get("pedestrian") or ad.get("residential") or ad.get("neighbourhood") or ""
     place = ad.get("suburb") or ad.get("quarter") or ad.get("village") or ad.get("city") or ad.get("town") or ""
     parts = [p for p in (street, ad.get("house_number") and f"{ad['house_number']}-uy", place if place != street else "") if p]
-    return {"address": ", ".join(parts)[:200]}
+    out = {"address": ", ".join(parts)[:200]}
+    if len(_GEO_CACHE) > 2000:
+        _GEO_CACHE.clear()
+    _GEO_CACHE[ck] = (time.time(), out)
+    return out
+
+
+PHONE_RE = re.compile(r"^\+?[0-9][0-9\s\-()]{5,18}$")
+
+
+def _check_phone(v: str) -> str:
+    v = v.strip()
+    if not PHONE_RE.fullmatch(v):
+        raise ValueError("bad phone")
+    return v
 
 
 class ItemIn(BaseModel):
@@ -320,6 +409,11 @@ class OrderIn(BaseModel):
     note: str = Field("", max_length=300)
     payment_method: str = Field("cash", pattern="^(cash|card_courier)$")
 
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v):
+        return _check_phone(v)
+
     @model_validator(mode="after")
     def validate_location_pair(self):
         if (self.lat is None) != (self.lon is None):
@@ -337,6 +431,11 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
             return order_out(ex)
     if (await get_settings(s))["orders_paused"]:
         raise HTTPException(409, "orders_paused")
+    # spamdan himoya: 10 daqiqada 5 tadan ko'p yoki 3 tadan ko'p kutilayotgan buyurtma yo'q
+    recent = await s.scalar(select(func.count(Order.id)).where(Order.customer_tg == c.uid, Order.created_at > now() - timedelta(minutes=10)))
+    waiting = await s.scalar(select(func.count(Order.id)).where(Order.customer_tg == c.uid, Order.status == "NEW"))
+    if (recent or 0) >= 5 or (waiting or 0) >= 3:
+        raise HTTPException(429, "too_many_orders")
     partner, zone = await s.get(Partner, b.partner_id), await s.get(Zone, b.zone_id)
     if not partner or not partner.is_active:
         raise HTTPException(404, "partner_not_found")
@@ -354,6 +453,8 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     sub = sum(p.price * qty[p.id] for p in prods)  # narx serverda hisoblanadi
     if sub < zone.min_order:
         raise HTTPException(422, "min_order")
+    if zone.per_km and partner.lat is not None and partner.lon is not None and b.lat is None:
+        raise HTTPException(422, "location_required")  # km bo'yicha tarifda GPS majburiy, aks holda narx aylanib o'tiladi
     fee, _km = calc_fee(zone, partner, b.lat, b.lon)
     cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
     profile_name = (cu.name or c.name).strip()
@@ -375,7 +476,10 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
         await s.commit()
     except IntegrityError:
         await s.rollback()
-        return order_out(await s.scalar(select(Order).where(Order.idem_key == key)))
+        ex = await s.scalar(select(Order).where(Order.idem_key == key, Order.customer_tg == c.uid)) if key else None
+        if not ex:
+            raise HTTPException(409, "conflict")
+        return order_out(ex)
     lines = "\n".join(f"🍽 {i.qty} × {html.escape(i.name_uz)}" for i in o.items)
     pname = html.escape(partner.name)
     msg = (f"🛎 <b>Yangi buyurtma #{o.id}</b>\n🏪 {pname}\n\n{lines}\n\n💰 Mahsulotlar: <b>{money(sub)}</b>"
@@ -395,8 +499,8 @@ async def my_orders(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(ge
     return [order_out(o) for o in rows]
 
 
-async def own_order(s, c, oid):
-    o = await load_order(s, oid)
+async def own_order(s, c, oid, lock: bool = False):
+    o = await load_order(s, oid, lock)
     if o.customer_tg != c.uid:
         raise HTTPException(404, "order_not_found")  # boshqa mijoz buyurtmasi ko'rinmaydi
     return o
@@ -410,7 +514,7 @@ async def my_order(oid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = D
 
 @router.post("/orders/{oid}/cancel")
 async def cancel(oid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
-    o = await own_order(s, c, oid)
+    o = await own_order(s, c, oid, lock=True)
     await change_status(s, o, "CANCELLED", "customer", c.uid, "Mijoz bekor qildi")
     return order_out(o)
 
@@ -422,7 +526,7 @@ class ReviewIn(BaseModel):
 
 @router.post("/orders/{oid}/review")
 async def review(oid: int, b: ReviewIn, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
-    o = await own_order(s, c, oid)
+    o = await own_order(s, c, oid, lock=True)
     if o.status != "DELIVERED" or o.rating:
         raise HTTPException(409, "cannot_review")
     o.rating, o.review = b.rating, b.review
@@ -460,10 +564,7 @@ class ProfileIn(BaseModel):
     def validate_phone(cls, value):
         if value is None:
             return value
-        value = value.strip()
-        if len(value) < 7:
-            raise ValueError("phone is too short")
-        return value
+        return _check_phone(value)
 
     @model_validator(mode="after")
     def validate_location_pair(self):
@@ -500,6 +601,12 @@ class StatusIn(BaseModel):
 PROD_FIELDS = {"category", "name_uz", "name_ru", "description", "price", "image_url", "is_available"}
 
 
+BOUNDS = {"lat": (-90, 90), "lon": (-180, 180), "commission": (0, 100), "fee": (0, 10_000_000), "per_km": (0, 1_000_000),
+          "min_order": (0, 100_000_000), "eta_minutes": (0, 1440), "price": (0, 1_000_000_000),
+          "owner_tg_id": (1, 10**13), "tg_id": (1, 10**13)}
+KINDS = {"restaurant", "market", "pharmacy", "shop"}
+
+
 def apply(o, model, allowed, data):
     if isinstance(data.get("price"), str):
         data["price"] = re.sub(r"[^\d]", "", data["price"])
@@ -532,6 +639,15 @@ def apply(o, model, allowed, data):
                     v = col.type.python_type(v)
             except Exception:
                 raise HTTPException(422, f"bad_{k}")
+            if isinstance(v, float) and not math.isfinite(v):
+                raise HTTPException(422, f"bad_{k}")
+            if k in BOUNDS and isinstance(v, (int, float)) and not isinstance(v, bool) and not (BOUNDS[k][0] <= v <= BOUNDS[k][1]):
+                raise HTTPException(422, f"bad_{k}")
+            maxlen = getattr(col.type, "length", None)
+            if isinstance(v, str) and maxlen and len(v) > maxlen:
+                raise HTTPException(422, f"bad_{k}")
+            if k == "kind" and v not in KINDS:
+                raise HTTPException(422, "bad_kind")
         setattr(o, k, v)
 
 
@@ -600,7 +716,7 @@ async def p_orders(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(
 
 @router.post("/partner/orders/{oid}/status")
 async def p_status(oid: int, b: StatusIn, c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
-    o = await load_order(s, oid)
+    o = await load_order(s, oid, lock=True)
     if o.partner_id != c.partner.id:
         raise HTTPException(404, "order_not_found")
     note = b.note or (f"Tayyorlash vaqti: {b.minutes} daqiqa" if b.minutes and b.status == "ACCEPTED" else "")
@@ -655,7 +771,7 @@ async def courier_orders(c: Ctx = Depends(auth("courier")), s: AsyncSession = De
 
 @router.post("/courier/orders/{oid}/pickup")
 async def courier_pickup(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncSession = Depends(get_session)):
-    o = await load_order(s, oid)
+    o = await load_order(s, oid, lock=True)
     if o.courier_id != c.courier.id:
         raise HTTPException(404, "order_not_found")
     await change_status(s, o, "PICKED_UP", "courier", c.uid, f"Kuryer: {c.courier.name}")
@@ -664,7 +780,7 @@ async def courier_pickup(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncSe
 
 @router.post("/courier/orders/{oid}/deliver")
 async def courier_deliver(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncSession = Depends(get_session)):
-    o = await load_order(s, oid)
+    o = await load_order(s, oid, lock=True)
     if o.courier_id != c.courier.id:
         raise HTTPException(404, "order_not_found")
     await change_status(s, o, "DELIVERED", "courier", c.uid)
@@ -704,7 +820,7 @@ async def a_orders(status: str = "", q: str = "", partner_id: str = "", c: Ctx =
         stmt = stmt.where(Order.partner_id == int(partner_id))
     q = q.strip().lstrip("#")
     if q:
-        conds = [Order.phone.ilike(f"%{q}%"), Order.customer_name.ilike(f"%{q}%")]
+        conds = [Order.phone.ilike(_like(q), escape="\\"), Order.customer_name.ilike(_like(q), escape="\\")]
         if q.isdigit() and len(q) < 10:
             conds.append(Order.id == int(q))
         stmt = stmt.where(or_(*conds))
@@ -718,7 +834,7 @@ async def a_order(oid: int, c: Ctx = Depends(auth("admin")), s: AsyncSession = D
 
 @router.post("/admin/orders/{oid}/status")
 async def a_status(oid: int, b: StatusIn, c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
-    o = await load_order(s, oid)
+    o = await load_order(s, oid, lock=True)
     await change_status(s, o, b.status, "admin", c.uid, b.note)
     return order_out(o, "admin", await history_of(s, oid))
 
@@ -729,7 +845,7 @@ class AssignIn(BaseModel):
 
 @router.post("/admin/orders/{oid}/assign")
 async def a_assign(oid: int, b: AssignIn, c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
-    o, cr = await load_order(s, oid), await s.get(Courier, b.courier_id)
+    o, cr = await load_order(s, oid, lock=True), await s.get(Courier, b.courier_id)
     if not cr or not cr.is_active:
         raise HTTPException(422, "courier_invalid")
     if o.status not in ("READY_FOR_PICKUP", "COURIER_ASSIGNED"):
@@ -763,7 +879,7 @@ def apply_credentials(o, res: str, data: dict) -> bool:
             raise HTTPException(422, "bad_login_format")
         o.login = lg or None
     if pw:
-        if not 6 <= len(pw) <= 64:
+        if not isinstance(pw, str) or not 8 <= len(pw) <= 64:
             raise HTTPException(422, "bad_password")
         o.password_hash = hash_password(pw)
         return True
@@ -987,7 +1103,7 @@ async def a_customers(q: str = "", c: Ctx = Depends(auth("admin")), s: AsyncSess
             .order_by(Customer.created_at.desc()).limit(200))
     q = q.strip()
     if q:
-        conds = [Customer.name.ilike(f"%{q}%"), Customer.phone.ilike(f"%{q}%")]
+        conds = [Customer.name.ilike(_like(q), escape="\\"), Customer.phone.ilike(_like(q), escape="\\")]
         if q.isdigit():
             conds.append(Customer.tg_id == int(q))
         stmt = stmt.where(or_(*conds))

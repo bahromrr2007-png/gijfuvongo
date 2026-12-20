@@ -99,3 +99,4 @@ Onlayn to'lov webhooklari, avtomatik kuryer taqsimoti, jonli GPS kuzatuvi, WebSo
 - Narx 0 va km narxi 0 bo'lsa 'bepul' o'rniga zonaning tarif matni ko'rinadi.
 - Savat: yetkazib berish bloki — zona nomi, narx va tarif matni birga, qulay joylashuvda.
 - 'Bepul' yozuvi hamma joydan olib tashlandi: narx 0 bo'lsa zona tarif matni (yoki '—') ko'rinadi. Buyurtmada tarif matni saqlanadi (delivery_note), eski buyurtmalar zonadan to'ldiriladi.
+- Bosh sahifa banneri: skuter o'rniga rangli burger va stakan illyustratsiyasi (yengil suzish va miltillash animatsiyasi bilan).

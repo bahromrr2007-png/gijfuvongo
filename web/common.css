@@ -596,3 +596,16 @@ body:not(.nonav) #app.cart-pg{padding-bottom:calc(310px + var(--safe))}
 [data-app=user] .cb-note.dim{color:var(--mute);font-weight:500;font-size:13px}
 [data-app=user] .cart-bar .cb-info .cb-name{color:var(--text)}
 [data-app=user] .cart-bar .cb-info .cb-fee{text-align:right;font-size:15px}
+
+/* bosh sahifa banneridagi pitsa rasmi */
+[data-app=user] .gg-welcome{min-height:176px;padding-right:0}
+[data-app=user] .gg-welcome>div:first-child{position:relative;z-index:2;max-width:60%}
+[data-app=user] .gg-welcome-pizza{position:absolute;z-index:1;right:-4px;top:-8%;height:116%;width:auto;aspect-ratio:640/728;object-fit:cover;pointer-events:none;user-select:none;
+  filter:drop-shadow(0 8px 14px rgba(2,40,18,.28));transform-origin:60% 55%;animation:waBob 4s ease-in-out infinite;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 36%),linear-gradient(180deg,transparent 0,#000 14%,#000 86%,transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0,#000 36%),linear-gradient(180deg,transparent 0,#000 14%,#000 86%,transparent 100%);
+  mask-composite:intersect}
+[data-theme=dark][data-app=user] .gg-welcome-pizza{filter:brightness(.88) saturate(.95) drop-shadow(0 8px 14px rgba(0,0,0,.4))}
+@keyframes waBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-1.5deg)}}
+@media(max-width:380px){[data-app=user] .gg-welcome{min-height:160px}[data-app=user] .gg-welcome>div:first-child{max-width:58%}}

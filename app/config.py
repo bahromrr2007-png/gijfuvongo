@@ -23,3 +23,5 @@ DATABASE_URL = _db_url(os.getenv("DATABASE_URL", "postgresql+asyncpg://gijduvon:
 IS_POSTGRES = DATABASE_URL.startswith("postgresql")
 SEED_DEMO = os.getenv("SEED_DEMO", "0") == "1"
 DEV_MODE = os.getenv("DEV_MODE", "0") == "1"
+# Reverse proxy (nginx / Cloudflare Tunnel) ortida ishlayotgan bo'lsa 1 qiling: mijoz IP'si proksi sarlavhasidan olinadi.
+TRUST_PROXY = os.getenv("TRUST_PROXY", "0") == "1"

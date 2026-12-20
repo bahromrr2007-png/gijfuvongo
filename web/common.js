@@ -140,7 +140,7 @@ const ERR = {
   blocked: "Hisobingiz bloklangan. Administratorga murojaat qiling", in_use: "Buyurtmalarda ishlatilgan, o'chirib bo'lmaydi. Faolsizlantiring",
   customer_not_found: "Mijoz topilmadi", bad_hours: "Ish vaqtini SS:DD ko'rinishida kiriting (masalan 09:00)",
   admin_only: "Buni faqat administrator o'zgartira oladi", bad_login: "Login yoki parol noto'g'ri",
-  too_many_attempts: "Juda ko'p urinish. 10 daqiqadan so'ng qayta urinib ko'ring", bad_login_format: "Login 3-30 ta belgi: lotin harflari, raqam, nuqta, tag chiziq",
+  location_required: "Yetkazish narxi uchun joylashuvni (GPS) aniqlang", too_many_orders: "Juda ko'p buyurtma. Birozdan so'ng urinib ko'ring", too_many_requests: "Juda tez-tez so'rov. Birozdan so'ng urinib ko'ring", conflict: "Qayta urinib ko'ring", payload_too_large: "Fayl juda katta", bad_kind: "Tur noto'g'ri", too_many_attempts: "Juda ko'p urinish. 10 daqiqadan so'ng qayta urinib ko'ring", bad_login_format: "Login 3-30 ta belgi: lotin harflari, raqam, nuqta, tag chiziq",
   bad_password: "Parol kamida 6 ta belgidan iborat bo'lsin",
 };
 const errMsg = e => ERR[e.message] || (/^bad_/.test(e.message) ? "Maydonlarni tekshiring" : "Xatolik. Qayta urinib ko'ring");

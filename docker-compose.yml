@@ -25,7 +25,8 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      # Standart: faqat serverning o'zidan (nginx/Caddy/cloudflared orqali HTTPS). To'g'ridan-to'g'ri ochish uchun .env da APP_BIND=0.0.0.0
+      - "${APP_BIND:-127.0.0.1}:8000:8000"
     volumes:
       - uploads:/srv/web/uploads
     restart: unless-stopped
