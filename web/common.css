@@ -580,3 +580,19 @@ body:not(.nonav) #app.cart-pg{padding-bottom:calc(290px + var(--safe))}
 body:not(.nonav) #app.cart-pg{padding-bottom:calc(310px + var(--safe))}
 
 [data-app=admin] .ad-set.col{flex-direction:column;align-items:stretch;gap:8px;padding-top:4px}
+
+[data-app=user] .cart-bar .cb-info b{max-width:62%;text-align:right;white-space:normal;line-height:1.25;font-size:15px}
+[data-app=user] .cart-bar .cb-info small{flex:none;max-width:38%}
+
+/* savat: yetkazib berish bloki (nom, narx va tarif matni) */
+[data-app=user] .cart-bar .cb-info{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;padding:2px 6px 4px;text-align:left}
+[data-app=user] .cb-r1{display:flex;align-items:center;justify-content:space-between}
+[data-app=user] .cart-bar .cb-info small{max-width:none;flex:none;font-size:12px;letter-spacing:.02em}
+[data-app=user] .cb-r1 svg{width:16px;height:16px;color:var(--mute)}
+[data-app=user] .cb-r2{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+[data-app=user] .cart-bar .cb-name{max-width:none;text-align:left;font-size:16px;font-weight:750;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-app=user] .cart-bar .cb-fee{max-width:none;flex:none;font-size:16px;color:var(--acc-t,var(--acc))}
+[data-app=user] .cb-note{font-size:14px;font-weight:650;line-height:1.3;color:var(--acc-t,var(--acc))}
+[data-app=user] .cb-note.dim{color:var(--mute);font-weight:500;font-size:13px}
+[data-app=user] .cart-bar .cb-info .cb-name{color:var(--text)}
+[data-app=user] .cart-bar .cb-info .cb-fee{text-align:right;font-size:15px}

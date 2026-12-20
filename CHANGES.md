@@ -96,3 +96,5 @@ Onlayn to'lov webhooklari, avtomatik kuryer taqsimoti, jonli GPS kuzatuvi, WebSo
 - 4 fasl: Qish (qor parchasi), Bahor (gilos gul bargi), Yoz (yaltiroq yulduzcha), Kuz (xazon barglar). Yorug' va qorong'u mavzuda ishlaydi.
 - Admin → Sozlama: effektni yoqish/o'chirish va fasl tanlash (Avto = O'zbekiston sanasiga qarab: dek-fev qish, mar-may bahor, iyun-avg yoz, sen-noy kuz).
 - Bahor effekti: yomg'ir (tomchilar va yerga tushganda to'lqincha).
+- Narx 0 va km narxi 0 bo'lsa 'bepul' o'rniga zonaning tarif matni ko'rinadi.
+- Savat: yetkazib berish bloki — zona nomi, narx va tarif matni birga, qulay joylashuvda.
