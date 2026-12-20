@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import bots, config as C, hamyon
-from .db import (AuditLog, AuthToken, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Zone, now)
+from .db import (AuditLog, AuthToken, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Upload, Zone, now)
 from .security import hash_password, new_token, token_hash, validate_init_data, verify_password
 from .services import UNPAID_STATES, uz_now, calc_fee, TRANSITIONS, day_start, money, partner_open, period_orders, series, summarize
 
@@ -1385,6 +1385,27 @@ async def a_broadcast(b: MsgIn, c: Ctx = Depends(auth("admin")), s: AsyncSession
 
 
 # --- admin: sharhlar
+@router.get("/admin/image-check")
+async def a_image_check(c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
+    """Rasmi yo'qolgan (serverda topilmaydigan) hamkor va mahsulotlar ro'yxati: ularni admin qayta yuklaydi."""
+    from .upload import UPLOAD_DIR
+    names = set((await s.scalars(select(Upload.name))).all())
+
+    def ok(url: str) -> bool:
+        if not url or not url.startswith("/static/uploads/"):
+            return True  # rasm yo'q yoki tashqi (https) manzil: tekshirilmaydi
+        n = url.rsplit("/", 1)[-1]
+        return n in names or (UPLOAD_DIR / n).is_file()
+
+    partners = (await s.scalars(select(Partner).order_by(Partner.id))).all()
+    prods = (await s.scalars(select(Product).order_by(Product.id))).all()
+    pname = {p.id: p.name for p in partners}
+    missing = [{"type": "partner", "id": p.id, "name": p.name} for p in partners if not ok(p.image_url)]
+    missing += [{"type": "product", "id": x.id, "name": x.name_uz, "partner_id": x.partner_id, "partner": pname.get(x.partner_id, "")}
+                for x in prods if not ok(x.image_url)]
+    return {"checked": sum(1 for p in partners if p.image_url) + sum(1 for x in prods if x.image_url), "missing": missing}
+
+
 @router.get("/admin/reviews")
 async def a_reviews(c: Ctx = Depends(auth("admin")), s: AsyncSession = Depends(get_session)):
     rows = (await s.scalars(select(Order).where(Order.rating.is_not(None)).order_by(Order.id.desc()).limit(100))).all()

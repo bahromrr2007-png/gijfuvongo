@@ -1,5 +1,9 @@
 # O'zgarishlar va tuzatishlar
 
+## v12: rasmlarni tekshirish
+
+- Admin → Sozlama → "Rasmlarni tekshirish": serverda topilmaydigan (hosting qayta ishga tushganda o'chib ketgan eski) hamkor va mahsulot rasmlarini ro'yxatlaydi, bosilsa tegishli bo'limga o'tadi, rasmni qayta yuklash mumkin. `GET /admin/image-check`.
+
 ## v11: rasm yuklash tuzatildi
 
 - Rasm endi yuklashdan oldin brauzerda avtomatik kichraytiriladi (eng uzun tomon 1280 px, JPEG): telefon rasmlari (3-12 MB) avval "5 MB dan oshmasligi kerak" xatosi bilan rad etilardi. Endi 40 MB gacha rasm tanlash mumkin, serverga ~200-500 KB ketadi.
