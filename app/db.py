@@ -47,6 +47,8 @@ class Partner(Base):
     open_time: Mapped[str] = mapped_column(String(5), default="09:00")   # ish vaqti, O'zbekiston vaqti (UTC+5)
     close_time: Mapped[str] = mapped_column(String(5), default="23:00")
     image_url: Mapped[str] = mapped_column(String(300), default="")
+    lat: Mapped[float | None] = mapped_column(Float)  # hamkor joylashuvi (km bo'yicha tarif uchun)
+    lon: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
@@ -81,9 +83,10 @@ class Zone(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     fee: Mapped[int] = mapped_column(Integer, default=8000)
-    fee_text: Mapped[str] = mapped_column(String(120), default="")  # narx matni (masalan: yurgan km uchun haq)
     min_order: Mapped[int] = mapped_column(Integer, default=0)
     eta_minutes: Mapped[int] = mapped_column(Integer, default=40)
+    per_km: Mapped[int] = mapped_column(Integer, default=0)  # har bir km uchun qo'shimcha narx
+    note: Mapped[str] = mapped_column(String(300), default="")  # tarif matni (mijozga ko'rinadi)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -100,7 +103,6 @@ class Order(Base):
     subtotal: Mapped[int] = mapped_column(Integer)
     discount_total: Mapped[int] = mapped_column(Integer, default=0)
     delivery_fee: Mapped[int] = mapped_column(Integer)
-    fee_text: Mapped[str] = mapped_column(String(120), default="")  # buyurtma paytidagi zona narx matni
     grand_total: Mapped[int] = mapped_column(Integer)
     payment_method: Mapped[str] = mapped_column(String(20), default="cash")
     payment_status: Mapped[str] = mapped_column(String(12), default="UNPAID")
@@ -187,12 +189,12 @@ def migrate_legacy_schema(conn):
             "close_time": "VARCHAR(5) NOT NULL DEFAULT '23:00'",
             "login": "VARCHAR(40)",
             "password_hash": "VARCHAR(200)",
+            "lat": "DOUBLE PRECISION" if IS_POSTGRES else "FLOAT",
+            "lon": "DOUBLE PRECISION" if IS_POSTGRES else "FLOAT",
         },
         "delivery_zones": {
-            "fee_text": "VARCHAR(120) NOT NULL DEFAULT ''",
-        },
-        "orders": {
-            "fee_text": "VARCHAR(120) NOT NULL DEFAULT ''",
+            "per_km": "INTEGER NOT NULL DEFAULT 0",
+            "note": "VARCHAR(300) NOT NULL DEFAULT ''",
         },
         "couriers": {
             "tg_id": "BIGINT",

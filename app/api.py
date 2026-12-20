@@ -4,7 +4,7 @@ import re
 import time
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import bots, config as C
 from .db import (AuditLog, AuthToken, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Zone, now)
 from .security import hash_password, new_token, token_hash, validate_init_data, verify_password
-from .services import TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
+from .services import calc_fee, TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
 
 router = APIRouter(prefix="/api/v1")
 TOKENS = {"user": C.USER_BOT_TOKEN, "partner": C.PARTNER_BOT_TOKEN, "admin": C.ADMIN_BOT_TOKEN, "courier": C.COURIER_BOT_TOKEN}
@@ -106,7 +106,7 @@ def iso(d):
 def order_out(o: Order, view="customer", history=None):
     d = {
         "id": o.id, "status": o.status, "created_at": iso(o.created_at), "partner": {"id": o.partner_id, "name": o.partner.name},
-        "subtotal": o.subtotal, "delivery_fee": o.delivery_fee, "fee_text": o.fee_text or "", "grand_total": o.grand_total,
+        "subtotal": o.subtotal, "delivery_fee": o.delivery_fee, "grand_total": o.grand_total,
         "payment_method": o.payment_method, "payment_status": o.payment_status, "note": o.note,
         "customer_name": o.customer_name, "rating": o.rating, "review": o.review,
         "items": [{"name_uz": i.name_uz, "name_ru": i.name_ru, "price": i.unit_price, "qty": i.qty, "total": i.line_total} for i in o.items],
@@ -253,7 +253,40 @@ async def partner_products(pid: int, c: Ctx = Depends(auth("user")), s: AsyncSes
 @router.get("/zones")
 async def zones(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
     rows = (await s.scalars(select(Zone).where(Zone.is_active == True))).all()  # noqa
-    return [{"id": z.id, "name": z.name, "fee": z.fee, "fee_text": z.fee_text or "", "min_order": z.min_order, "eta_minutes": z.eta_minutes} for z in rows]
+    return [{"id": z.id, "name": z.name, "fee": z.fee, "per_km": z.per_km, "note": z.note or "", "min_order": z.min_order,
+             "eta_minutes": z.eta_minutes} for z in rows]
+
+
+@router.get("/quote")
+async def quote(partner_id: int, zone_id: int, lat: float | None = None, lon: float | None = None,
+                c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
+    """Yetkazish narxi: boshlang'ich narx + km x tarif."""
+    partner, zone = await s.get(Partner, partner_id), await s.get(Zone, zone_id)
+    if not partner or not zone:
+        raise HTTPException(404, "zone_invalid")
+    fee, km = calc_fee(zone, partner, lat, lon)
+    return {"fee": fee, "km": km}
+
+
+@router.get("/geocode")
+async def geocode(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), c: Ctx = Depends(auth("user"))):
+    """Koordinatadan manzil matni (OpenStreetMap). Topilmasa bo'sh qaytadi - mijoz o'zi yozadi."""
+    import asyncio, urllib.request
+    def fetch():
+        req = urllib.request.Request(
+            f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=uz,ru&lat={lat}&lon={lon}",
+            headers={"User-Agent": "GijduvonGo/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read().decode())
+    try:
+        j = await asyncio.to_thread(fetch)
+    except Exception:
+        return {"address": ""}
+    ad = j.get("address") or {}
+    street = ad.get("road") or ad.get("pedestrian") or ad.get("residential") or ad.get("neighbourhood") or ""
+    place = ad.get("suburb") or ad.get("quarter") or ad.get("village") or ad.get("city") or ad.get("town") or ""
+    parts = [p for p in (street, ad.get("house_number") and f"{ad['house_number']}-uy", place if place != street else "") if p]
+    return {"address": ", ".join(parts)[:200]}
 
 
 class ItemIn(BaseModel):
@@ -306,10 +339,11 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     sub = sum(p.price * qty[p.id] for p in prods)  # narx serverda hisoblanadi
     if sub < zone.min_order:
         raise HTTPException(422, "min_order")
+    fee, _km = calc_fee(zone, partner, b.lat, b.lon)
     cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
     profile_name = (cu.name or c.name).strip()
     o = Order(customer_tg=c.uid, customer_name=profile_name, phone=b.phone, partner=partner, zone_id=zone.id, subtotal=sub,
-              delivery_fee=zone.fee, fee_text=zone.fee_text or "", grand_total=sub + zone.fee, payment_method=b.payment_method, address_text=b.address_text,
+              delivery_fee=fee, grand_total=sub + fee, payment_method=b.payment_method, address_text=b.address_text,
               lat=b.lat, lon=b.lon, note=b.note, idem_key=key,
               items=[OrderItem(product_id=p.id, name_uz=p.name_uz, name_ru=p.name_ru, unit_price=p.price, qty=qty[p.id],
                                line_total=p.price * qty[p.id]) for p in prods])
@@ -332,11 +366,7 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     msg = (f"🛎 <b>Yangi buyurtma #{o.id}</b>\n🏪 {pname}\n\n{lines}\n\n💰 Mahsulotlar: <b>{money(sub)}</b>"
            + (f"\n🗒 Izoh: {html.escape(b.note)}" if b.note else ""))
     bots.spawn(bots.notify("partner", partner.owner_tg_id, msg))
-    if zone.fee_text and zone.fee:
-        fee_line = f"{money(zone.fee)} + {html.escape(zone.fee_text)}"
-    else:
-        fee_line = html.escape(zone.fee_text) if zone.fee_text else money(zone.fee)
-    adm = (msg + f"\n🚚 Yetkazish: {fee_line}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
+    adm = (msg + f"\n🚚 Yetkazish: {money(fee)}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
            f"📞 {html.escape(b.phone)}\n👤 {html.escape(profile_name or '-')}")
     for a in C.ADMIN_IDS:
         bots.spawn(bots.notify("admin", a, adm))
@@ -398,7 +428,7 @@ async def notifications(c: Ctx = Depends(auth("user")), s: AsyncSession = Depend
 
 class ProfileIn(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=120)
-    phone: str = Field(min_length=7, max_length=20)
+    phone: str | None = Field(None, max_length=20)
     address: str | None = Field(None, max_length=300)
     lat: float | None = Field(None, ge=-90, le=90)
     lon: float | None = Field(None, ge=-180, le=180)
@@ -413,6 +443,8 @@ class ProfileIn(BaseModel):
     @field_validator("phone")
     @classmethod
     def validate_phone(cls, value):
+        if value is None:
+            return value
         value = value.strip()
         if len(value) < 7:
             raise ValueError("phone is too short")
@@ -428,7 +460,8 @@ class ProfileIn(BaseModel):
 @router.put("/me")
 async def save_me(b: ProfileIn, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
     cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
-    cu.phone = b.phone.strip()
+    if b.phone is not None:
+        cu.phone = b.phone.strip()
     if b.name is not None:
         cu.name = b.name.strip()
     if b.address is not None:
@@ -625,9 +658,9 @@ async def courier_deliver(oid: int, c: Ctx = Depends(auth("courier")), s: AsyncS
 
 # ---------------------------------------------------------------- ADMIN
 RES = {
-    "partners": (Partner, {"name", "kind", "description", "phone", "owner_tg_id", "commission", "is_active", "is_open", "open_time", "close_time", "image_url"}),
+    "partners": (Partner, {"name", "kind", "description", "phone", "owner_tg_id", "commission", "is_active", "is_open", "open_time", "close_time", "image_url", "lat", "lon"}),
     "couriers": (Courier, {"name", "phone", "vehicle", "is_active", "tg_id"}),
-    "zones": (Zone, {"name", "fee", "fee_text", "min_order", "eta_minutes", "is_active"}),
+    "zones": (Zone, {"name", "fee", "per_km", "note", "min_order", "eta_minutes", "is_active"}),
 }
 
 
@@ -695,26 +728,12 @@ async def a_assign(oid: int, b: AssignIn, c: Ctx = Depends(auth("admin")), s: As
         await s.commit()
     bots.spawn(bots.notify("courier", cr.tg_id,
                            f"🛵 <b>Yangi buyurtma #{o.id}</b>\n🏪 {html.escape(o.partner.name)}\n📍 {html.escape(o.address_text)}\n"
-                           f"📞 {html.escape(o.phone)}\n" + (f"🚚 {html.escape(o.fee_text)}\n" if o.fee_text else "") + f"💰 Jami: <b>{money(o.grand_total)}</b> · "
+                           f"📞 {html.escape(o.phone)}\n💰 Jami: <b>{money(o.grand_total)}</b> · "
                            f"{'💵 naqd' if o.payment_method == 'cash' else '💳 karta'}"))
     if o.partner.owner_tg_id:
         bots.spawn(bots.notify("partner", o.partner.owner_tg_id,
                                f"🛵 <b>Buyurtma #{o.id}</b>\nKuryer biriktirildi: {html.escape(cr.name)}"))
     return order_out(o, "admin", await history_of(s, oid))
-
-
-def prep_zone(res: str, data: dict):
-    """Zona narxi: son yoki matn (yoki ikkalasi). Bo'sh narx = 0, matn 120 belgigacha."""
-    if res != "zones":
-        return
-    for k in ("fee", "min_order"):
-        if k in data:
-            v = data[k]
-            if isinstance(v, str):
-                v = re.sub(r"[^\d]", "", v)
-            data[k] = int(v) if v not in ("", None) else 0
-    if "fee_text" in data:
-        data["fee_text"] = str(data["fee_text"] or "").strip()[:120]
 
 
 def apply_credentials(o, res: str, data: dict) -> bool:
@@ -761,7 +780,6 @@ async def a_create(res: str, data: dict = Body(...), c: Ctx = Depends(auth("admi
             raise HTTPException(422, "bad_image") from exc
 
     try:
-        prep_zone(res, data)
         apply_credentials(o, res, data)
         apply(o, model, fields, data)
         if not o.name:
@@ -807,7 +825,6 @@ async def a_update(res: str, rid: int, data: dict = Body(...), c: Ctx = Depends(
 
     pw_changed = False
     try:
-        prep_zone(res, data)
         pw_changed = apply_credentials(o, res, data)
         apply(o, model, fields, data)
     except Exception:

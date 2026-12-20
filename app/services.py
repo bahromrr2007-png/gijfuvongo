@@ -75,3 +75,22 @@ def series(orders, days: int):
         out.append({"date": d.isoformat(), "orders": len(day),
                     "revenue": sum(o.subtotal for o in day if o.status == "DELIVERED")})
     return out
+
+
+def distance_km(lat1, lon1, lat2, lon2) -> float:
+    """Ikki nuqta orasidagi to'g'ri chiziq masofasi (km)."""
+    import math
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 6371.0 * 2 * math.asin(math.sqrt(a))
+
+
+def calc_fee(zone, partner, lat, lon):
+    """Yetkazish narxi = boshlang'ich narx + (km x har bir km narxi). Koordinata yo'q bo'lsa faqat boshlang'ich narx.
+    Qaytaradi: (fee, km yoki None). Narx 500 so'mgacha yaxlitlanadi."""
+    fee = zone.fee
+    km = None
+    if zone.per_km and None not in (lat, lon, getattr(partner, "lat", None), getattr(partner, "lon", None)):
+        km = round(distance_km(partner.lat, partner.lon, lat, lon), 1)
+        fee += int(-(-zone.per_km * km // 500) * 500)
+    return fee, km

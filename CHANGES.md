@@ -80,8 +80,12 @@ Onlayn to'lov webhooklari, avtomatik kuryer taqsimoti, jonli GPS kuzatuvi, WebSo
 - Telegram ichida kirilsa, bot xabarnomalari uchun Telegram ID avtomatik bog'lanadi (ixtiyoriy).
 - Admin menyu: mahsulotlar ixcham qatorlar (rasm, nom, narx, yoqish/tahrirlash/o'chirish) ko'rinishida.
 
-## v10 — joylashuv, rasmiylashtirish va zona narx matni
-- **"Shu yerdamisiz?"**: joylashuv (GPS) tugmasi bosilganda oyna chiqadi: manzil (xaritadan taxminan aniqlanadi, tahrirlanadi) va **uy raqami** so'raladi. "Ha, shu yerdaman" bosilsa GPS ham, manzil ham saqlanadi; "Yo'q, tahrirlash" bosilsa manzil maydoniga o'tiladi. Rasmiylashtirish va profil tahririda ishlaydi. Manzilni aniqlash uchun brauzerdan OpenStreetMap (Nominatim) ishlatiladi; ishlamasa ham foydalanuvchi qo'lda kiritadi.
-- **Rasmiylashtirish xabarlari**: endi qaysi maydon bo'sh ekani aniq aytiladi (manzil yoki telefon), maydon qizil bo'ladi va unga o'tiladi. Telefon `90 123 45 67` ko'rinishida ham qabul qilinadi (+998 o'zi qo'shiladi). Telefon maydonidagi namuna matn to'liq raqam ko'rinishiga o'zgartirildi.
-- **Tarif zonasi narxi son yoki matn**: admin zonada narxni bo'sh qoldirishi, faqat matn yozishi (masalan "yurgan har 1 km uchun 2000 so'm") yoki ikkalasini ham kiritishi mumkin. Matn mijozga savat, rasmiylashtirish va buyurtma sahifasida, adminga, kuryerga va bot xabarlarida ko'rinadi. Buyurtmada matn saqlanadi (`orders.fee_text`). Jami summaga faqat son qismi qo'shiladi; km bo'yicha haq kuryer bilan hisoblanadi.
-- Yangi ustunlar: `delivery_zones.fee_text`, `orders.fee_text` (ilova ishga tushganda avtomatik qo'shiladi). Cache-busting `v=26`.
+## v10 — Joylashuv, buyurtma xatolari, km bo'yicha tarif
+- Joylashuv tugmasi: manzil aniqlanadi (OpenStreetMap) va "Siz shu yerdamisiz?" so'raladi: Ha / Tahrirlash / Yo'q. "Ha" bosilsa manzil va GPS profilga saqlanadi (checkout va profilda).
+- Buyurtma berishda aniq xabar: "Manzilni kiriting" / "Telefon raqamini kiriting", kerakli maydon belgilanadi va fokus beriladi. Telefon maydoni izohdan yuqoriga chiqarildi. /me da telefon ixtiyoriy.
+- Tarif zonalari: boshlang'ich narx + har km uchun narx + tarif matni. Hamkorga joylashuv (lat/lon) kiritiladi; narx = boshlang'ich + km x tarif (500 so'mgacha yaxlitlanadi). Server hisoblaydi (/quote), buyurtmada ham shu narx.
+
+## v11 — Skeleton va animatsiyalar
+- Shaklga mos skeletonlar (hamkor kartasi, hamkor sahifasi, buyurtma, savat, checkout) — yorug' va qorong'u mavzuda.
+- Sahifaga kirganda kartalar ketma-ket silliq paydo bo'ladi; savatga qo'shilganda hisoblagich "pop" qiladi, "Savatni ko'rish" tugmasi pastdan chiqadi; tugmalar bosilganda siqiladi; oynalar (sheet) silliq ochiladi. "Harakatni kamaytirish" sozlamasi hurmat qilinadi.
+- Savat sahifasida pastki menyu endi yo'qolmaydi; "Keyingisi" paneli menyu ustida turadi (checkout sahifasida menyu yashirin).

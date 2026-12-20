@@ -171,7 +171,18 @@ function haptic(k = 'success') { try { TG && TG.HapticFeedback.notificationOccur
 function tap() { try { TG && TG.HapticFeedback.impactOccurred('light'); } catch (e) { } }
 function ask(msg) { return new Promise(r => { try { TG && TG.showConfirm ? TG.showConfirm(msg, r) : r(confirm(msg)); } catch (e) { r(confirm(msg)); } }); }
 const empty = (m, i = 'box', extra = '') => `<div class="empty">${ic(i)}<div>${esc(m)}</div>${extra}</div>`;
-const skel = (n = 3) => Array(n).fill('<div class="skel"></div>').join('');
+const skel = (n = 3, type = 'row') => {
+  const one = {
+    row: '<div class="skel"></div>',
+    card: '<div class="sk-card"><div class="sk sk-img"></div><div class="sk-body"><div class="sk sk-l w60"></div><div class="sk sk-l w40"></div></div></div>',
+    ord: '<div class="sk-ord"><div class="sk-top"><div class="sk sk-l w40"></div><div class="sk sk-pill"></div></div><div class="sk sk-l w70"></div><div class="sk sk-l w30"></div></div>',
+    cart: '<div class="sk-cart"><div class="sk sk-th"></div><div class="grow"><div class="sk sk-l w60"></div><div class="sk sk-l w30"></div></div><div class="sk sk-pill"></div></div>',
+    co: '<div class="sk-co"><div class="sk sk-dot"></div><div class="grow"><div class="sk sk-l w30"></div><div class="sk sk-l w70"></div></div></div>',
+    prod: '<div class="sk-prod"><div class="sk sk-sq"></div><div class="sk sk-l w70"></div><div class="sk sk-l w40"></div></div>',
+  }[type] || '<div class="skel"></div>';
+  if (type === 'page') return '<div class="sk sk-hero"></div><div class="sk-pg"><div class="sk sk-l sk-h w60"></div><div class="sk sk-l w40"></div><div class="sk-grid">' + Array(4).fill(skel(1, 'prod')).join('') + '</div></div>';
+  return Array(n).fill(one).join('');
+};
 let _backFn = null;
 function setBack(fn) {
   if (!TG || !TG.BackButton) return;
@@ -276,6 +287,9 @@ function bars(series) {
 function nav(items, cur, onGo) {
   const n = $('#nav'); n.innerHTML = `<div>${items.map(i => `<a data-go="${i.id}" class="${cur === i.id ? 'on' : ''}">${ic(i.icon)}<span>${esc(i.label)}</span>${i.n ? `<em class="n" style="font-style:normal">${i.n}</em>` : ''}</a>`).join('')}</div>`;
   n.querySelectorAll('[data-go]').forEach(a => a.onclick = () => { tap(); onGo(a.dataset.go); });
+  const badge = items.reduce((s, i) => s + (i.n || 0), 0);
+  if (badge > (nav._n || 0)) n.querySelector('em.n')?.classList.add('bump');
+  nav._n = badge;
 }
 
 

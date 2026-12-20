@@ -507,6 +507,53 @@ body.nonav[data-app=user] #app,[data-app=user] body.nonav #app{padding-bottom:ca
 [data-app=admin] .mp-act .ibtn{width:36px;height:36px;border-radius:12px}
 @media(max-width:360px){[data-app=admin] .mp-th{flex-basis:46px;width:46px;height:46px}[data-app=admin] .mp-act{gap:4px}}
 
-/* tekshiruv: bo'sh maydon */
-[data-app=user] .co-row.bad{border-bottom-color:var(--bad)}
-[data-app=user] .co-row.bad small{color:var(--bad)}
+/* joylashuv oynasi, tarif matni, xato */
+[data-app=user] .here-card{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1.5px solid var(--line);border-radius:18px;background:var(--surface);margin:8px 0 14px}
+[data-app=user] .here-addr{font-size:17px;font-weight:650;line-height:1.35;word-break:break-word}
+[data-app=user] .here-addr.mute{color:var(--mute);font-weight:500}
+[data-app=user] .here-card textarea{margin-top:6px;min-height:72px}
+[data-app=user] .here-btns{display:flex;flex-direction:column;gap:10px}
+[data-app=user] .here-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+[data-app=user] .co-zn{font-size:13px;color:var(--mute);margin-top:2px;font-weight:500}
+[data-app=user] .co-zn.solo{margin:6px 16px 0}
+[data-app=user] .co-row.bad{border-bottom-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,transparent)}
+
+/* ---------- skeleton (shaklga mos) ---------- */
+.sk{background:linear-gradient(100deg,var(--bg2) 30%,var(--line) 50%,var(--bg2) 70%);background-size:300% 100%;animation:skm 1.4s ease-in-out infinite;border-radius:10px}
+@keyframes skm{from{background-position:100% 0}to{background-position:-100% 0}}
+.sk-l{height:13px;margin:8px 0}.sk-l.sk-h{height:24px}
+.w30{width:30%}.w40{width:40%}.w60{width:60%}.w70{width:70%}
+.sk-pill{width:64px;height:26px;border-radius:99px;flex:none}
+.sk-card{border:1px solid var(--line);border-radius:22px;overflow:hidden;margin-bottom:16px;background:var(--surface)}
+.sk-card .sk-img{height:150px;border-radius:0}.sk-body{padding:12px 16px 16px}
+.sk-ord{border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin-bottom:12px;background:var(--surface)}
+.sk-top{display:flex;justify-content:space-between;align-items:center}
+.sk-cart,.sk-co{display:flex;align-items:center;gap:14px;padding:12px 16px}
+.sk-th{width:64px;height:64px;border-radius:16px;flex:none}.sk-dot{width:42px;height:42px;border-radius:50%;flex:none}
+.sk-hero{height:210px;border-radius:0 0 32px 32px}.sk-pg{padding:16px}
+.sk-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.sk-sq{aspect-ratio:1;border-radius:20px}
+
+/* ---------- animatsiyalar ---------- */
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes popin{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+@keyframes floatin{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes sheetup{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}
+[data-app=user] #app.enter .gg-partner-card,[data-app=user] #app.enter .ord-card,[data-app=user] #app.enter .gg-product-card,[data-app=user] #app.enter .ct-item,[data-app=user] #app.enter .co-row,[data-app=user] #app.enter .od-card{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+[data-app=user] #app.enter :is(.gg-partner-card,.ord-card,.gg-product-card,.ct-item,.co-row,.od-card):nth-child(2){animation-delay:.05s}
+[data-app=user] #app.enter :is(.gg-partner-card,.ord-card,.gg-product-card,.ct-item,.co-row,.od-card):nth-child(3){animation-delay:.1s}
+[data-app=user] #app.enter :is(.gg-partner-card,.ord-card,.gg-product-card,.ct-item,.co-row,.od-card):nth-child(4){animation-delay:.15s}
+[data-app=user] #app.enter :is(.gg-partner-card,.ord-card,.gg-product-card,.ct-item,.co-row,.od-card):nth-child(n+5){animation-delay:.2s}
+[data-app=user] .gg-cart-count.bump,[data-app=user] .nav em.n.bump{animation:popin .35s ease}
+[data-app=user] .gg-cart-float.in .gg-cart-float-btn{animation:floatin .4s cubic-bezier(.2,.9,.3,1.2)}
+.sheet{animation:sheetup .3s cubic-bezier(.2,.9,.25,1)!important}
+.sheet-back{animation:fd .2s!important}
+[data-app] button:not(:disabled):active,[data-app=user] .gg-partner-card:active,[data-app=user] .ord-card:active{transform:scale(.97)}
+[data-app] button,[data-app=user] .gg-partner-card,[data-app=user] .ord-card{transition:transform .14s ease,background-color .2s,border-color .2s,opacity .2s}
+[data-app=user] img{animation:fd .35s}
+#app{animation:fd .2s}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
+
+/* savat sahifasida pastki menyu ko'rinib turadi; "Keyingisi" paneli uning ustida */
+body:not(.nonav) #app.cart-pg{padding-bottom:calc(290px + var(--safe))}
+[data-app=user] #app.cart-pg .co-bar.cart-bar{bottom:calc(88px + var(--safe));left:12px;right:12px;width:auto;max-width:536px;border-radius:26px;padding:14px 14px 14px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.12)}
+[data-theme=dark][data-app=user] #app.cart-pg .co-bar.cart-bar{background:#0d0d0d}
