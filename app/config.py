@@ -25,3 +25,10 @@ SEED_DEMO = os.getenv("SEED_DEMO", "0") == "1"
 DEV_MODE = os.getenv("DEV_MODE", "0") == "1"
 # Reverse proxy (nginx / Cloudflare Tunnel) ortida ishlayotgan bo'lsa 1 qiling: mijoz IP'si proksi sarlavhasidan olinadi.
 TRUST_PROXY = os.getenv("TRUST_PROXY", "0") == "1"
+
+# HamyonAPI (hamyon-api.uz): karta bilan onlayn to'lov. SHOP_ID/SHOP_KEY bo'sh bo'lsa karta to'lovi o'chiq.
+HAMYON_SHOP_ID = os.getenv("HAMYON_SHOP_ID", "").strip()
+HAMYON_SHOP_KEY = os.getenv("HAMYON_SHOP_KEY", "").strip()
+HAMYON_BASE_URL = os.getenv("HAMYON_BASE_URL", "https://hamyon-api.uz").strip().rstrip("/")
+# To'lov oynasi (soniya). HamyonAPI javobida muddat bo'lsa o'sha ishlatiladi, bo'lmasa shu qiymat.
+HAMYON_PAY_WINDOW = int(os.getenv("HAMYON_PAY_WINDOW", "300") or 300)

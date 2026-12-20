@@ -107,6 +107,10 @@ class Order(Base):
     grand_total: Mapped[int] = mapped_column(Integer)
     payment_method: Mapped[str] = mapped_column(String(20), default="cash")
     payment_status: Mapped[str] = mapped_column(String(12), default="UNPAID")
+    pay_id: Mapped[str | None] = mapped_column(String(64), index=True)  # HamyonAPI to'lov ID (karta bilan onlayn to'lovda)
+    pay_card: Mapped[str | None] = mapped_column(String(32))  # mijoz pul o'tkazadigan karta raqami
+    pay_amount: Mapped[int | None] = mapped_column(Integer)  # o'tkaziladigan aniq summa (HamyonAPI o'zgartirgan bo'lishi mumkin)
+    pay_expires: Mapped[datetime | None] = mapped_column(DateTime)
     address_text: Mapped[str] = mapped_column(String(300))
     lat: Mapped[float | None] = mapped_column(Float)
     lon: Mapped[float | None] = mapped_column(Float)
@@ -195,6 +199,10 @@ def migrate_legacy_schema(conn):
         },
         "orders": {
             "delivery_note": "VARCHAR(300) NOT NULL DEFAULT ''",
+            "pay_id": "VARCHAR(64)",
+            "pay_card": "VARCHAR(32)",
+            "pay_amount": "INTEGER",
+            "pay_expires": "TIMESTAMP",
         },
         "delivery_zones": {
             "per_km": "INTEGER NOT NULL DEFAULT 0",
@@ -218,6 +226,8 @@ def migrate_legacy_schema(conn):
                 existing.add(column)
     if "orders" in tables and "delivery_zones" in tables:  # eski buyurtmalar uchun tarif matnini zonadan to'ldirish
         conn.exec_driver_sql("UPDATE orders SET delivery_note = COALESCE((SELECT note FROM delivery_zones z WHERE z.id = orders.zone_id), '') WHERE delivery_note = '' AND delivery_fee = 0")
+    if "orders" in tables:
+        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_orders_pay_id ON orders (pay_id)")
     for table in ("partners", "couriers"):  # login takrorlanmasin (NULL lar bir necha marta bo'lishi mumkin)
         if table in tables:
             conn.exec_driver_sql(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_login ON {table} (login)")

@@ -27,6 +27,8 @@ def partner_open(p) -> bool:
 
 # eski holat -> {yangi holat: ruxsat etilgan aktorlar}
 TRANSITIONS = {
+    # karta bilan onlayn to'lov: to'lov tasdiqlanmaguncha buyurtma hamkorga ko'rinmaydi
+    "AWAITING_PAYMENT": {"NEW": {"system"}, "PAYMENT_EXPIRED": {"system", "customer"}},
     "NEW": {"ACCEPTED": {"partner", "admin"}, "REJECTED": {"partner", "admin"}, "CANCELLED": {"customer", "admin"}},
     "ACCEPTED": {"PREPARING": {"partner", "admin"}, "CANCELLED": {"admin"}},
     "PREPARING": {"READY_FOR_PICKUP": {"partner", "admin"}, "CANCELLED": {"admin"}},
@@ -60,8 +62,11 @@ def summarize(orders):
     }
 
 
+UNPAID_STATES = ("AWAITING_PAYMENT", "PAYMENT_EXPIRED")  # to'lanmagan onlayn buyurtmalar hisobotga kirmaydi
+
+
 async def period_orders(s, days: int, partner_id: int | None = None):
-    q = select(Order).where(Order.created_at >= day_start(days - 1)[0]).order_by(Order.id)
+    q = select(Order).where(Order.created_at >= day_start(days - 1)[0], Order.status.not_in(UNPAID_STATES)).order_by(Order.id)
     if partner_id:
         q = q.where(Order.partner_id == partner_id)
     return (await s.scalars(q)).all()

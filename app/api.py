@@ -1,6 +1,7 @@
 import asyncio
 import html
 import json
+import logging
 import math
 import re
 import time
@@ -12,12 +13,13 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import bots, config as C
+from . import bots, config as C, hamyon
 from .db import (AuditLog, AuthToken, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Zone, now)
 from .security import hash_password, new_token, token_hash, validate_init_data, verify_password
-from .services import uz_now, calc_fee, TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
+from .services import UNPAID_STATES, uz_now, calc_fee, TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
 
 router = APIRouter(prefix="/api/v1")
+log = logging.getLogger("payments")
 TOKENS = {"user": C.USER_BOT_TOKEN, "partner": C.PARTNER_BOT_TOKEN, "admin": C.ADMIN_BOT_TOKEN, "courier": C.COURIER_BOT_TOKEN}
 PARTNER_ACTIVE = ("ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "COURIER_ASSIGNED", "PICKED_UP")
 TXT = {
@@ -26,6 +28,7 @@ TXT = {
     "PICKED_UP": "🚚 Kuryer buyurtmani olib yo'lga chiqdi", "DELIVERED": "🎉 Buyurtma yetkazildi. Yoqimli ishtaha!",
     "REJECTED": "😔 Afsuski, hamkor buyurtmani qabul qila olmadi", "CANCELLED": "🚫 Buyurtma bekor qilindi",
     "DELIVERY_FAILED": "⚠️ Buyurtmani yetkazib bo'lmadi", "REFUNDED": "💸 To'lov qaytarildi",
+    "PAYMENT_EXPIRED": "⌛ To'lov amalga oshmadi, buyurtma bekor qilindi",
 }
 
 
@@ -144,6 +147,8 @@ def order_out(o: Order, view="customer", history=None):
     if view != "partner":  # hamkor mijoz manzili va telefonini ko'rmaydi
         d.update(phone=o.phone, address_text=o.address_text, lat=o.lat, lon=o.lon)
         d["courier"] = {"id": o.courier.id, "name": o.courier.name, "phone": o.courier.phone} if o.courier else None
+    if view == "customer" and o.status == "AWAITING_PAYMENT" and o.pay_card:
+        d["payment"] = {"card": o.pay_card, "amount": o.pay_amount, "expires_at": iso(o.pay_expires)}
     if history is not None:
         d["history"] = [{"old": h.old_status, "new": h.new_status, "actor": h.actor, "note": h.note, "at": iso(h.created_at)} for h in history]
     return d
@@ -167,7 +172,7 @@ async def change_status(s, o: Order, new: str, actor: str, uid: int, note: str =
     await s.commit()
     text = f"🧾 <b>Buyurtma #{o.id}</b>\n{TXT.get(new, new)}" + (f"\n💬 {html.escape(note)}" if note and actor != "customer" else "")
     bots.spawn(bots.notify("user", o.customer_tg, text))
-    if actor == "customer" and o.partner.owner_tg_id:
+    if actor == "customer" and old != "AWAITING_PAYMENT" and o.partner.owner_tg_id:  # to'lanmagan buyurtmadan hamkor xabardor emas
         bots.spawn(bots.notify("partner", o.partner.owner_tg_id, f"🚫 <b>Buyurtma #{o.id}</b>\nMijoz buyurtmani bekor qildi"))
 
 
@@ -278,10 +283,50 @@ async def get_settings(s) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- HAMYONAPI CALLBACK
+async def _callback_params(request: Request) -> dict:
+    raw = await request.body()
+    if "json" in request.headers.get("content-type", ""):
+        try:
+            d = json.loads(raw or b"{}")
+        except ValueError:
+            return {}
+        return {str(k): v for k, v in d.items()} if isinstance(d, dict) else {}
+    from urllib.parse import parse_qsl
+    d = dict(parse_qsl(raw.decode("utf-8", "ignore"), keep_blank_values=True))
+    d.update(request.query_params)
+    return d
+
+
+@router.api_route("/hamyon/{stage}", methods=["GET", "POST"])
+async def hamyon_callback(stage: str, request: Request):
+    """HamyonAPI prepare/complete xabarlari. Imzo tekshiriladi, lekin buyurtma faqat serverdan olingan holat bilan
+    tasdiqlanadi (settle_payment); soxta/takroriy xabar hech narsani buzmaydi."""
+    if stage not in ("prepare", "complete"):
+        raise HTTPException(404)
+    p = await _callback_params(request)
+    pid, amount, sign = str(p.get("payment_id", "")), str(p.get("amount", "")), str(p.get("sign", ""))
+    if str(p.get("shop_id", C.HAMYON_SHOP_ID)) != C.HAMYON_SHOP_ID or not hamyon.sign_ok(pid, amount, sign):
+        raise HTTPException(403, "bad_sign")
+    async with Session() as s:
+        o = await s.scalar(select(Order).where(Order.pay_id == pid))
+        if not o:
+            raise HTTPException(404, "order_not_found")
+        oid, status, expected = o.id, o.status, o.pay_amount
+    if str(expected) != amount.split(".")[0]:
+        log.error("order %s: callback summasi mos emas (%s != %s)", oid, amount, expected)
+        raise HTTPException(409, "amount_mismatch")
+    if stage == "complete":
+        status = await settle_payment(oid)
+        if status == "PAYMENT_EXPIRED":
+            await _late_payment_check(oid)
+    return {"ok": True, "status": "ok"}
+
+
 # ---------------------------------------------------------------- MIJOZ
 @router.get("/settings")
 async def public_settings(c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
-    return await get_settings(s)
+    return {**await get_settings(s), "card_online": hamyon.enabled()}
 
 
 @router.get("/me")
@@ -407,7 +452,7 @@ class OrderIn(BaseModel):
     lon: float | None = Field(None, ge=-180, le=180)
     phone: str = Field(min_length=7, max_length=20)
     note: str = Field("", max_length=300)
-    payment_method: str = Field("cash", pattern="^(cash|card_courier)$")
+    payment_method: str = Field("cash", pattern="^(cash|card_courier|card_online)$")
 
     @field_validator("phone")
     @classmethod
@@ -421,6 +466,148 @@ class OrderIn(BaseModel):
         return self
 
 
+def announce_new_order(o: Order):
+    """Buyurtma hamkorga o'tganda (naqd: darhol, karta: to'lov tasdiqlangach) hamkor, admin va mijozga xabar yuboradi."""
+    paid = o.payment_status == "PAID"
+    lines = "\n".join(f"🍽 {i.qty} × {html.escape(i.name_uz)}" for i in o.items)
+    pname = html.escape(o.partner.name)
+    msg = (f"🛎 <b>Yangi buyurtma #{o.id}</b>\n🏪 {pname}\n\n{lines}\n\n💰 Mahsulotlar: <b>{money(o.subtotal)}</b>"
+           + ("\n💳 Karta bilan to'langan" if paid else "")
+           + (f"\n🗒 Izoh: {html.escape(o.note)}" if o.note else ""))
+    bots.spawn(bots.notify("partner", o.partner.owner_tg_id, msg))
+    adm = (msg + f"\n🚚 Yetkazish: {money(o.delivery_fee) if o.delivery_fee else (o.delivery_note or '—')}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(o.address_text)}\n"
+           f"📞 {html.escape(o.phone)}\n👤 {html.escape(o.customer_name or '-')}")
+    for a in C.ADMIN_IDS:
+        bots.spawn(bots.notify("admin", a, adm))
+    bots.spawn(bots.notify("user", o.customer_tg, f"🧾 <b>Buyurtma #{o.id} yuborildi</b>\n🏪 {pname}\n💰 Jami: <b>{money(o.grand_total)}</b>\n"
+                           + ("✅ To'lov qabul qilindi\n" if paid else "") + "⏳ Hamkor tasdiqlashini kuting"))
+
+
+def alert_admins(text: str):
+    for a in C.ADMIN_IDS:
+        bots.spawn(bots.notify("admin", a, text))
+
+
+async def _fail_card_order(s, o: Order, note: str):
+    o.status, o.idem_key = "PAYMENT_EXPIRED", None  # idem_key bo'shatiladi: qayta urinish yangi buyurtma yaratsin
+    s.add(StatusHistory(order_id=o.id, old_status="AWAITING_PAYMENT", new_status="PAYMENT_EXPIRED", actor="system", note=note))
+    await s.commit()
+
+
+async def _open_card_payment(s, o: Order):
+    """HamyonAPI'da to'lov ochadi va karta/summa ma'lumotini buyurtmaga yozadi. Hamkorga hali xabar yuborilmaydi."""
+    try:
+        pay = await hamyon.create_payment(f"GG{o.id}", o.grand_total)
+        # HamyonAPI band summa uchun bir necha so'm qo'shishi mumkin; kutilmagan farq bo'lsa mijozni yo'qotmaymiz
+        if not o.grand_total <= pay.amount <= o.grand_total + 500:
+            raise hamyon.HamyonError(f"amount_mismatch:{pay.amount}")
+    except hamyon.HamyonError as e:
+        log.error("order %s: to'lov ochilmadi: %s", o.id, e)
+        await _fail_card_order(s, o, "To'lov ochilmadi")
+        raise HTTPException(502, "payment_unavailable")
+    o.pay_id, o.pay_card, o.pay_amount = pay.payment_id, pay.card, pay.amount
+    o.pay_expires = now() + timedelta(seconds=pay.window)
+    await s.commit()
+    return order_out(o)
+
+
+PAY_GRACE = timedelta(seconds=90)  # callback kechikishi uchun qo'shimcha vaqt
+_ALERTED: set[tuple[int, str]] = set()
+_LAST_CHECK: dict[int, float] = {}
+
+
+async def settle_payment(oid: int) -> str:
+    """Kutilayotgan karta to'lovini HamyonAPI'dan serverdan tekshirib, buyurtmani yangilaydi. Yangi holatni qaytaradi.
+    Mijoz brauzeri yoki callback tanasiga ishonilmaydi: faqat serverdan olingan holat hisobga olinadi."""
+    async with Session() as s:
+        o = await s.get(Order, oid)
+        if not o:
+            return ""
+        if o.status != "AWAITING_PAYMENT" or not o.pay_id:
+            return o.status
+        pay_id, due = o.pay_id, o.pay_expires
+    try:
+        st = await hamyon.payment_status(pay_id)
+    except hamyon.HamyonError as e:
+        log.warning("order %s: holatni tekshirib bo'lmadi: %s", oid, e)
+        st = None
+    async with Session() as s:
+        o = await load_order(s, oid, lock=True)
+        if o.status != "AWAITING_PAYMENT":
+            return o.status
+        if st and st.state == "paid":
+            if st.amount is not None and st.amount != o.pay_amount:
+                if (oid, "amount") not in _ALERTED:
+                    _ALERTED.add((oid, "amount"))
+                    alert_admins(f"⚠️ <b>Buyurtma #{oid}</b>: to'lov summasi mos emas (kutilgan {money(o.pay_amount)}, kelgan {money(st.amount)}). "
+                                 f"Avtomatik tasdiqlanmadi, qo'lda tekshiring. To'lov ID: <code>{html.escape(o.pay_id)}</code>")
+                return o.status
+            o.payment_status, o.status = "PAID", "NEW"
+            s.add(StatusHistory(order_id=o.id, old_status="AWAITING_PAYMENT", new_status="NEW", actor="system", note="Karta to'lovi tasdiqlandi"))
+            await s.commit()
+            announce_new_order(o)
+            return "NEW"
+        expired = bool(due) and now() > due + PAY_GRACE
+        if st is None and (not due or now() < due + timedelta(minutes=10)):
+            return o.status  # HamyonAPI vaqtincha javob bermayapti: pul o'tgan bo'lishi mumkin, shoshilib bekor qilmaymiz
+        if (st and st.state == "cancelled") or expired:
+            await _fail_card_order(s, o, "To'lov bajarilmadi")
+            bots.spawn(bots.notify("user", o.customer_tg, f"🧾 <b>Buyurtma #{o.id}</b>\n{TXT['PAYMENT_EXPIRED']}"))
+            return "PAYMENT_EXPIRED"
+        return o.status
+
+
+async def _late_payment_check(oid: int):
+    """Muddati o'tgan buyurtma uchun pul kelgan bo'lsa adminga bildiradi (pul qaytarilishi yoki buyurtma tiklanishi kerak)."""
+    async with Session() as s:
+        o = await s.get(Order, oid)
+        if not o or o.status != "PAYMENT_EXPIRED" or not o.pay_id or (oid, "late") in _ALERTED:
+            return
+        pay_id, amount = o.pay_id, o.pay_amount
+    try:
+        st = await hamyon.payment_status(pay_id)
+    except hamyon.HamyonError:
+        return
+    if st.state == "paid":
+        _ALERTED.add((oid, "late"))
+        alert_admins(f"⚠️ <b>Buyurtma #{oid}</b> uchun to'lov kech keldi (buyurtma bekor bo'lgan): {money(amount or 0)}. "
+                     f"Mijozga pulni qaytaring yoki buyurtmani qayta rasmiylashtiring. To'lov ID: <code>{html.escape(pay_id)}</code>")
+
+
+async def payment_watcher():
+    """Callback yetib bormasa ham to'lovlar tekshirilib, muddati o'tganlari bekor qilinadi."""
+    while True:
+        try:
+            async with Session() as s:
+                ids = (await s.scalars(select(Order.id).where(Order.status == "AWAITING_PAYMENT").order_by(Order.id).limit(100))).all()
+            for oid in ids:
+                try:
+                    await settle_payment(oid)
+                except Exception:
+                    log.exception("order %s: to'lovni tekshirishda xato", oid)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("payment_watcher xatosi")
+        await asyncio.sleep(15)
+
+
+_WATCHER: asyncio.Task | None = None
+
+
+def start_payment_watcher():
+    global _WATCHER
+    if _WATCHER is None:
+        _WATCHER = asyncio.create_task(payment_watcher())
+
+
+async def stop_payment_watcher():
+    global _WATCHER
+    if _WATCHER:
+        _WATCHER.cancel()
+        _WATCHER = None
+
+
 @router.post("/orders")
 async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key"),
                        c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
@@ -431,9 +618,15 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
             return order_out(ex)
     if (await get_settings(s))["orders_paused"]:
         raise HTTPException(409, "orders_paused")
+    card = b.payment_method == "card_online"
+    if card:
+        if not hamyon.enabled():
+            raise HTTPException(409, "card_unavailable")
+        if await s.scalar(select(func.count(Order.id)).where(Order.customer_tg == c.uid, Order.status == "AWAITING_PAYMENT")):
+            raise HTTPException(409, "payment_pending")  # bir vaqtda faqat bitta to'lanmagan onlayn buyurtma
     # spamdan himoya: 10 daqiqada 5 tadan ko'p yoki 3 tadan ko'p kutilayotgan buyurtma yo'q
     recent = await s.scalar(select(func.count(Order.id)).where(Order.customer_tg == c.uid, Order.created_at > now() - timedelta(minutes=10)))
-    waiting = await s.scalar(select(func.count(Order.id)).where(Order.customer_tg == c.uid, Order.status == "NEW"))
+    waiting = await s.scalar(select(func.count(Order.id)).where(Order.customer_tg == c.uid, Order.status.in_(("NEW", "AWAITING_PAYMENT"))))
     if (recent or 0) >= 5 or (waiting or 0) >= 3:
         raise HTTPException(429, "too_many_orders")
     partner, zone = await s.get(Partner, b.partner_id), await s.get(Zone, b.zone_id)
@@ -459,7 +652,7 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     cu = await s.get(Customer, c.uid) or Customer(tg_id=c.uid, name=c.name)
     profile_name = (cu.name or c.name).strip()
     o = Order(customer_tg=c.uid, customer_name=profile_name, phone=b.phone, partner=partner, zone_id=zone.id, subtotal=sub,
-              delivery_fee=fee, delivery_note=(zone.note or "") if not fee else "", grand_total=sub + fee, payment_method=b.payment_method, address_text=b.address_text,
+              delivery_fee=fee, delivery_note=(zone.note or "") if not fee else "", grand_total=sub + fee, payment_method=b.payment_method, status="AWAITING_PAYMENT" if card else "NEW", address_text=b.address_text,
               lat=b.lat, lon=b.lon, note=b.note, idem_key=key,
               items=[OrderItem(product_id=p.id, name_uz=p.name_uz, name_ru=p.name_ru, unit_price=p.price, qty=qty[p.id],
                                line_total=p.price * qty[p.id]) for p in prods])
@@ -472,7 +665,7 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
     s.add(cu)
     try:
         await s.flush()
-        s.add(StatusHistory(order_id=o.id, old_status=None, new_status="NEW", actor="customer", actor_tg=c.uid))
+        s.add(StatusHistory(order_id=o.id, old_status=None, new_status=o.status, actor="customer", actor_tg=c.uid))
         await s.commit()
     except IntegrityError:
         await s.rollback()
@@ -480,16 +673,9 @@ async def create_order(b: OrderIn, idem: str = Header("", alias="Idempotency-Key
         if not ex:
             raise HTTPException(409, "conflict")
         return order_out(ex)
-    lines = "\n".join(f"🍽 {i.qty} × {html.escape(i.name_uz)}" for i in o.items)
-    pname = html.escape(partner.name)
-    msg = (f"🛎 <b>Yangi buyurtma #{o.id}</b>\n🏪 {pname}\n\n{lines}\n\n💰 Mahsulotlar: <b>{money(sub)}</b>"
-           + (f"\n🗒 Izoh: {html.escape(b.note)}" if b.note else ""))
-    bots.spawn(bots.notify("partner", partner.owner_tg_id, msg))
-    adm = (msg + f"\n🚚 Yetkazish: {money(fee) if fee else (zone.note or "—")}\n🧾 Jami: <b>{money(o.grand_total)}</b>\n📍 {html.escape(b.address_text)}\n"
-           f"📞 {html.escape(b.phone)}\n👤 {html.escape(profile_name or '-')}")
-    for a in C.ADMIN_IDS:
-        bots.spawn(bots.notify("admin", a, adm))
-    bots.spawn(bots.notify("user", c.uid, f"🧾 <b>Buyurtma #{o.id} yuborildi</b>\n🏪 {pname}\n💰 Jami: <b>{money(o.grand_total)}</b>\n⏳ Hamkor tasdiqlashini kuting"))
+    if card:
+        return await _open_card_payment(s, o)
+    announce_new_order(o)
     return order_out(o)
 
 
@@ -509,13 +695,19 @@ async def own_order(s, c, oid, lock: bool = False):
 @router.get("/orders/{oid}")
 async def my_order(oid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
     o = await own_order(s, c, oid)
+    if o.status == "AWAITING_PAYMENT" and time.time() - _LAST_CHECK.get(oid, 0) > 4:  # mijoz kutayotganda tezroq tasdiqlash
+        if len(_LAST_CHECK) > 2000:
+            _LAST_CHECK.clear()
+        _LAST_CHECK[oid] = time.time()
+        await settle_payment(oid)
+        await s.refresh(o)
     return order_out(o, history=await history_of(s, oid))
 
 
 @router.post("/orders/{oid}/cancel")
 async def cancel(oid: int, c: Ctx = Depends(auth("user")), s: AsyncSession = Depends(get_session)):
     o = await own_order(s, c, oid, lock=True)
-    await change_status(s, o, "CANCELLED", "customer", c.uid, "Mijoz bekor qildi")
+    await change_status(s, o, "PAYMENT_EXPIRED" if o.status == "AWAITING_PAYMENT" else "CANCELLED", "customer", c.uid, "Mijoz bekor qildi")
     return order_out(o)
 
 
@@ -710,7 +902,7 @@ async def p_toggle(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(
 
 @router.get("/partner/orders")
 async def p_orders(c: Ctx = Depends(auth("partner")), s: AsyncSession = Depends(get_session)):
-    rows = (await s.scalars(select(Order).where(Order.partner_id == c.partner.id).order_by(Order.id.desc()).limit(100))).all()
+    rows = (await s.scalars(select(Order).where(Order.partner_id == c.partner.id, Order.status.not_in(UNPAID_STATES)).order_by(Order.id.desc()).limit(100))).all()
     return [order_out(o, "partner") for o in rows]
 
 

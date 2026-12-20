@@ -609,3 +609,15 @@ body:not(.nonav) #app.cart-pg{padding-bottom:calc(310px + var(--safe))}
 [data-theme=dark][data-app=user] .gg-welcome-pizza{filter:brightness(.88) saturate(.95) drop-shadow(0 8px 14px rgba(0,0,0,.4))}
 @keyframes waBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-1.5deg)}}
 @media(max-width:380px){[data-app=user] .gg-welcome{min-height:160px}[data-app=user] .gg-welcome>div:first-child{max-width:58%}}
+
+/* ---- karta bilan onlayn to'lov ---- */
+.pay-card{border-color:var(--acc)}
+.pay-hint{margin:2px 0 12px;font-size:14px;line-height:1.4;color:var(--mute)}
+.pay-field{margin-bottom:10px}.pay-field small{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.pay-val{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg2);border-radius:16px;padding:12px 14px}
+.pay-val b{font-size:19px;letter-spacing:.4px;font-variant-numeric:tabular-nums}
+.pay-copy{flex:none;width:38px;height:38px;border-radius:12px;border:0;background:var(--surface);color:var(--acc);display:grid;place-items:center;cursor:pointer}
+.pay-copy svg.i{width:20px;height:20px}
+.pay-exact{margin:4px 0 10px;font-size:13px;line-height:1.4;color:var(--warn)}
+.pay-left{display:flex;align-items:center;gap:8px;font-size:14px}.pay-left svg.i{width:18px;height:18px}.pay-left b{margin-left:auto;font-size:20px;font-variant-numeric:tabular-nums}
+.pay-auto{margin:10px 0 0;font-size:12.5px;color:var(--mute)}
