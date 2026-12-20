@@ -136,7 +136,7 @@ const ERR = {
   min_order: "Minimal buyurtma summasiga yetmadi", product_unavailable: "Ba'zi mahsulotlar mavjud emas", product_not_found: "Mahsulot topilmadi", zone_invalid: "Hudud noto'g'ri",
   bad_transition: "Bu amalni hozir bajarib bo'lmaydi", order_not_found: "Buyurtma topilmadi", duplicate: "Bunday yozuv allaqachon bor",
   bad_product: "Nom va narxni to'g'ri kiriting", bad_price: "Narxni raqamlarda kiriting", bad_name: "Nomni kiriting", courier_invalid: "Kuryer noto'g'ri", cannot_review: "Baholab bo'lmaydi",
-  bad_image: "Rasm PNG, JPG yoki WebP bo'lishi va 5 MB dan oshmasligi kerak", location_incomplete: "Joylashuv koordinatalari to'liq emas",
+  bad_image: "Rasm juda katta yoki noto'g'ri. Boshqa rasm tanlang", bad_image_open: "Rasm ochilmadi. JPG yoki PNG formatdagi rasm tanlang (HEIC qo'llab-quvvatlanmaydi)", location_incomplete: "Joylashuv koordinatalari to'liq emas",
   bad_profile: "Ism va telefonni to'g'ri kiriting", orders_paused: "Hozircha buyurtmalar qabul qilinmayapti. Birozdan so'ng urinib ko'ring",
   blocked: "Hisobingiz bloklangan. Administratorga murojaat qiling", in_use: "Buyurtmalarda ishlatilgan, o'chirib bo'lmaydi. Faolsizlantiring",
   customer_not_found: "Mijoz topilmadi", bad_hours: "Ish vaqtini SS:DD ko'rinishida kiriting (masalan 09:00)",
@@ -223,7 +223,7 @@ function fieldHtml(f, v, vals = {}) {
   let el;
   if (f.type === 'image') {
     const current = vals[f.previewKey || 'image_url'];
-    el = `<label class="upload"><input type="file" name="${esc(f.k)}" accept="image/png,image/jpeg,image/webp" hidden><span class="image-preview" id="img-preview-${esc(f.k)}">${current ? `<img src="${esc(current)}" alt="Joriy rasm">` : `${ic('camera')}<span class="sub">Rasm tanlash · PNG, JPG, WebP · 5 MB</span>`}</span></label>`;
+    el = `<label class="upload"><input type="file" name="${esc(f.k)}" accept="image/*" hidden><span class="image-preview" id="img-preview-${esc(f.k)}">${current ? `<img src="${esc(current)}" alt="Joriy rasm">` : `${ic('camera')}<span class="sub">Rasm tanlash · avtomatik kichraytiriladi</span>`}</span></label>`;
   }
   else if (f.type === 'textarea') el = `<textarea class="inp" name="${f.k}">${esc(val)}</textarea>`;
   else if (f.type === 'select') el = `<select class="inp" name="${f.k}">${f.options.map(([k, l]) => `<option value="${esc(k)}" ${k == val ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -231,13 +231,34 @@ function fieldHtml(f, v, vals = {}) {
   else el = `<input class="inp" name="${f.k}" type="${f.type || 'text'}" ${f.type === 'number' ? 'inputmode="numeric"' : ''} value="${esc(val)}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}>`;
   return `<label class="f"><span>${esc(f.label)}</span>${el}</label>`;
 }
-function fileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('bad_image'));
-    reader.readAsDataURL(file);
-  });
+/* Rasmni yuklashdan oldin brauzerda kichraytiradi (telefon rasmlari 3-12 MB bo'ladi): eng uzun tomon 1280 px, JPEG ~150-300 KB.
+   EXIF yo'nalishi hisobga olinadi, shaffof PNG oq fonga qo'yiladi. */
+async function prepareImage(file, max = 1280, quality = 0.86) {
+  if (!file || file.size > 40 * 1024 * 1024) throw new Error('bad_image');
+  let src, w, h, free = () => {};
+  try {
+    if (window.createImageBitmap) {
+      let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { bmp = await createImageBitmap(file); }
+      src = bmp; w = bmp.width; h = bmp.height; free = () => bmp.close && bmp.close();
+    } else throw new Error('no_bitmap');
+  } catch (e) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image(); img.decoding = 'async'; img.src = url; await img.decode();
+      src = img; w = img.naturalWidth; h = img.naturalHeight;
+    } catch (e2) { URL.revokeObjectURL(url); throw new Error('bad_image_open'); }
+    free = () => URL.revokeObjectURL(url);
+  }
+  try {
+    if (!w || !h) throw new Error('bad_image_open');
+    const s = Math.min(1, max / Math.max(w, h)), cw = Math.max(1, Math.round(w * s)), ch = Math.max(1, Math.round(h * s));
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, cw, ch);
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', quality));
+    if (!blob) throw new Error('bad_image_open');
+    if (blob.size > 4.5 * 1024 * 1024) throw new Error('bad_image');
+    return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('bad_image')); r.readAsDataURL(blob); });
+  } finally { free(); }
 }
 function formSheet(title, fields, vals, onSave, extra = '') {
   const b = sheet(`<h3>${esc(title)}</h3>${fields.map(f => fieldHtml(f, vals[f.k], vals)).join('')}<button class="btn block" id="fs-save">Saqlash</button>${extra}`);
@@ -247,10 +268,12 @@ function formSheet(title, fields, vals, onSave, extra = '') {
       const file = input.files?.[0];
       if (!file) return;
       const preview = b.querySelector(`#img-preview-${f.k}`);
-      if (file.size > 5 * 1024 * 1024) { input.value = ''; toast(errMsg({ message: 'bad_image' }), 'err'); return; }
-      const reader = new FileReader();
-      reader.onload = () => { if (preview) preview.innerHTML = `<img src="${String(reader.result)}" alt="Tanlangan rasm">`; };
-      reader.readAsDataURL(file);
+      input._data = null;
+      if (preview) preview.classList.add('busy');
+      prepareImage(file).then(data => {
+        input._data = data;
+        if (preview) { preview.classList.remove('busy'); preview.innerHTML = `<img src="${data}" alt="Tanlangan rasm">`; }
+      }).catch(er => { input.value = ''; input._data = null; if (preview) preview.classList.remove('busy'); toast(errMsg(er), 'err'); });
     });
   });
   b.querySelector('#fs-save').onclick = async e => {
@@ -263,10 +286,7 @@ function formSheet(title, fields, vals, onSave, extra = '') {
         if (!el) continue;
         if (f.type === 'image') {
           const file = el.files?.[0];
-          if (file) {
-            if (file.size > 5 * 1024 * 1024) throw new Error('bad_image');
-            d[f.k] = await fileAsDataUrl(file);
-          }
+          if (file) d[f.k] = el._data || await prepareImage(file);
         } else {
           d[f.k] = f.type === 'checkbox' ? el.checked : el.value;
         }

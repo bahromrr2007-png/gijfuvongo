@@ -1,5 +1,11 @@
 # O'zgarishlar va tuzatishlar
 
+## v11: rasm yuklash tuzatildi
+
+- Rasm endi yuklashdan oldin brauzerda avtomatik kichraytiriladi (eng uzun tomon 1280 px, JPEG): telefon rasmlari (3-12 MB) avval "5 MB dan oshmasligi kerak" xatosi bilan rad etilardi. Endi 40 MB gacha rasm tanlash mumkin, serverga ~200-500 KB ketadi.
+- EXIF yo'nalishi hisobga olinadi (telefonda tik olingan rasm yonboshlab qolmaydi), shaffof PNG oq fonga qo'yiladi.
+- Fayl tanlagich `image/*` ga o'tdi (Android Telegram'da galereya to'liq ochiladi). Tanlanganda aylanma indikator ko'rinadi; ochilmaydigan fayl (masalan HEIC) uchun aniq xabar chiqadi. Cache-busting: `common.js?v=41`.
+
 ## v10: umumiy kod tekshiruvi va tuzatishlar
 
 - **Rasmlar endi bazada saqlanadi** (`uploads` jadvali) va `/static/uploads/...` orqali beriladi. Render kabi hosting'larda fayl tizimi har deploy/qayta ishga tushishda tozalanadi, shuning uchun mahsulot rasmlari 404 qaytarardi. Eski diskdagi rasmlar ham ishlashda davom etadi. Yangi jadval ilova ishga tushganda avtomatik yaratiladi. Eslatma: avval yo'qolgan rasmlarni admin paneldan qayta yuklash kerak.
