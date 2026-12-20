@@ -22,7 +22,9 @@ async def lifespan(app: FastAPI):
         logging.getLogger("security").warning("ADMIN_IDS bo'sh: admin panelga hech kim kira olmaydi.")
     await init_db()
     bots.start_bots()
+    api.start_payment_watcher()
     yield
+    await api.stop_payment_watcher()
     await bots.stop_bots()
 
 
