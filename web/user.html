@@ -336,6 +336,7 @@ async function orderView(id){
   const bad=['CANCELLED','REJECTED','DELIVERY_FAILED','REFUNDED','PAYMENT_EXPIRED'].includes(o.status);
   const done=o.status==='DELIVERED';
   const cur=bad||done?'':'cur';
+  const hist=o.history.filter(h=>h.new!=='AWAITING_PAYMENT'||['AWAITING_PAYMENT','PAYMENT_EXPIRED'].includes(o.status));  // to'lov tasdiqlangach "To'lov kutilmoqda" qatori ko'rinmaydi
   app.innerHTML=`<div class="od-top">${back('/orders')}<div class="grow"><div class="od-title">${t('st_orders')} #${o.id}</div><div class="od-sub">${esc(o.partner.name)} · ${fdt(o.created_at)}</div></div></div><div class="od">`+
   `<div class="od-hero ${bad?'bad':done?'ok':''}"><div class="od-hero-ic">${ic(STATUS_IC[o.status]||'clock')}</div><div class="od-hero-t"><small>${t('status')}</small><b>${esc(stLabel(o.status,lang))}</b></div><div class="od-hero-sum">${money(o.grand_total)}</div>`+
   (i>=0?`<div class="od-steps">${FLOW.map((k,n)=>`<span class="od-st ${n<i?'done':n===i?(done?'done':'now'):''}">${n<i||(n===i&&done)?ic('check'):ic(STATUS_IC[k]||'clock')}</span>${n<6?`<i class="od-ln ${n<i?'done':''}"></i>`:''}`).join('')}</div>`:'')+`</div>`+
@@ -344,7 +345,7 @@ async function orderView(id){
   `<div class="od-card"><div class="od-info"><span class="od-ic">${ic('pin')}</span><div><small>${t('address')}</small><b>${esc(o.address_text)}</b></div></div>`+
   (o.courier?`<div class="od-info"><span class="od-ic">${ic('truck')}</span><div class="grow"><small>${t('courier')}</small><b>${esc(o.courier.name)}</b></div><a class="od-call" href="tel:${esc(o.courier.phone)}" aria-label="${esc(o.courier.phone)}">${ic('phone')}</a></div>`:'')+
   `<div class="od-info"><span class="od-ic">${ic('cash')}</span><div><small>${t('pay')}</small><b>${o.payment_method==='cash'?t('cash'):o.payment_method==='card_online'?t('pay_card'):t('card_courier')}</b></div></div></div>`+
-  `<div class="od-card"><div class="od-h">${ic('clock')}<span>${t('history')}</span></div><div class="od-tl">${[...o.history].reverse().map((h,n)=>`<div class="od-ev ${n===0?'last':''}"><span class="od-dot">${ic(STATUS_IC[h.new]||'clock')}</span><div><b>${esc(stLabel(h.new,lang))}</b><small>${fdt(h.at)}${h.note?' · '+esc(h.note):''}</small></div></div>`).join('')}</div></div>`+
+  (done?'':`<div class="od-card"><div class="od-h">${ic('clock')}<span>${t('history')}</span></div><div class="od-tl">${hist.slice().reverse().map((h,n)=>`<div class="od-ev ${n===0?'last':''}"><span class="od-dot">${ic(STATUS_IC[h.new]||'clock')}</span><div><b>${esc(stLabel(h.new,lang))}</b><small>${fdt(h.at)}${h.note?' · '+esc(h.note):''}</small></div></div>`).join('')}</div></div>`)+
   ((o.next.includes('CANCELLED')||o.next.includes('PAYMENT_EXPIRED'))?`<button class="od-cancel" id="cx">${ic('close')} ${t('cancel')}</button>`:'')+
   (o.status==='DELIVERED'&&!o.rating?`<div class="od-card"><div class="od-h">${ic('star')}<span>${t('rate')}</span></div><div class="stars" id="stars">${[1,2,3,4,5].map(n=>`<button data-r="${n}" aria-label="${n}">${ic('star')}</button>`).join('')}</div></div>`:o.rating?`<div class="od-card od-rated"><span class="row-stars">${Array(o.rating).fill(ic('star')).join('')}</span><span class="mute">${o.rating}/5</span></div>`:'')+`</div>`;
   tickPay();app.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyTxt(b.dataset.copy));
