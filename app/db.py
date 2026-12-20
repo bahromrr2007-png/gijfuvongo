@@ -28,6 +28,7 @@ class Customer(Base):
     lon: Mapped[float | None] = mapped_column(Float)
     address: Mapped[str] = mapped_column(String(300), default="")
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False)  # raqam botda "Kontaktni ulashish" orqali tasdiqlangan
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
@@ -196,6 +197,7 @@ def migrate_legacy_schema(conn):
             "lon": "DOUBLE PRECISION" if IS_POSTGRES else "FLOAT",
             "address": "VARCHAR(300) NOT NULL DEFAULT ''",
             "is_blocked": "BOOLEAN NOT NULL DEFAULT FALSE" if IS_POSTGRES else "BOOLEAN NOT NULL DEFAULT 0",
+            "phone_verified": "BOOLEAN NOT NULL DEFAULT FALSE" if IS_POSTGRES else "BOOLEAN NOT NULL DEFAULT 0",
         },
         "partners": {
             "image_url": "VARCHAR(300) NOT NULL DEFAULT ''",

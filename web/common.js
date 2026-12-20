@@ -144,7 +144,7 @@ const ERR = {
   location_required: "Yetkazish narxi uchun joylashuvni (GPS) aniqlang", too_many_orders: "Juda ko'p buyurtma. Birozdan so'ng urinib ko'ring", too_many_requests: "Juda tez-tez so'rov. Birozdan so'ng urinib ko'ring", conflict: "Qayta urinib ko'ring", payload_too_large: "Fayl juda katta", bad_kind: "Tur noto'g'ri", too_many_attempts: "Juda ko'p urinish. 10 daqiqadan so'ng qayta urinib ko'ring", bad_login_format: "Login 3-30 ta belgi: lotin harflari, raqam, nuqta, tag chiziq",
   bad_password: "Parol 8 dan 64 tagacha belgidan iborat bo'lsin",
   card_unavailable: "Karta bilan to'lov hozir mavjud emas. Naqd to'lovni tanlang", payment_pending: "Avval oldingi to'lovni yakunlang yoki Buyurtmalar bo'limida bekor qiling",
-  payment_unavailable: "To'lovni ochib bo'lmadi. Birozdan so'ng qayta urinib ko'ring yoki naqd to'lovni tanlang",
+  phone_required: "Telefon raqamingiz tasdiqlanmagan. Botga qaytib /start bosing", payment_unavailable: "To'lovni ochib bo'lmadi. Birozdan so'ng qayta urinib ko'ring yoki naqd to'lovni tanlang",
 };
 const errMsg = e => ERR[e.message] || (/^bad_/.test(e.message) ? "Maydonlarni tekshiring" : "Xatolik. Qayta urinib ko'ring");
 async function api(path, o = {}) {
@@ -158,9 +158,21 @@ async function api(path, o = {}) {
     if (r.status === 401 && tk && NEEDS_LOGIN && path !== '/login' && path !== '/logout') { setToken(''); location.reload(); }  // sessiya tugagan: qayta kirish oynasi
     let m = r.status === 401 ? 'auth_failed' : 'error';
     try { const j = await r.json(); if (typeof j.detail === 'string') m = j.detail; else if (r.status === 422) m = 'bad_request'; } catch { }
+    if (r.status === 403 && m === 'phone_required') showPhoneGate();
     throw new Error(m);
   }
   return r.json();
+}
+function showPhoneGate() {
+  if (document.getElementById('phone-gate')) return;
+  const ru = (TG && TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.language_code) === 'ru';
+  const d = document.createElement('div'); d.id = 'phone-gate';
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;gap:14px';
+  d.innerHTML = `<div style="font-size:44px">📱</div><h2 style="margin:0">${ru ? 'Подтвердите номер телефона' : 'Telefon raqamini tasdiqlang'}</h2>
+    <p style="margin:0;color:var(--mute);max-width:320px;line-height:1.5">${ru ? 'Вернитесь в бота, отправьте /start и нажмите кнопку «Raqamni tasdiqlash». После этого откройте приложение снова.' : 'Botga qaytib /start yuboring va «Raqamni tasdiqlash» tugmasini bosing. Shundan keyin ilovani qayta oching.'}</p>
+    <button class="btn" id="pg-close" style="margin-top:8px">${ru ? 'Вернуться в бота' : 'Botga qaytish'}</button>`;
+  document.body.appendChild(d);
+  d.querySelector('#pg-close').onclick = () => { try { TG.close(); } catch (e) { location.reload(); } };
 }
 
 /* ---------- UI yordamchilari ---------- */

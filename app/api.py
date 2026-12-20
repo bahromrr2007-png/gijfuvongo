@@ -105,9 +105,11 @@ def auth(kind: str):
                 raise HTTPException(401, "auth_failed")
         uid, partner, courier = user["id"], None, None
         if kind == "user":
-            blocked = await s.scalar(select(Customer.is_blocked).where(Customer.tg_id == uid))
-            if blocked:
+            st = (await s.execute(select(Customer.is_blocked, Customer.phone_verified).where(Customer.tg_id == uid))).first()
+            if st and st.is_blocked:
                 raise HTTPException(403, "blocked")
+            if not (st and st.phone_verified):  # botda telefon raqami tasdiqlanmaguncha ilovadan foydalanib bo'lmaydi
+                raise HTTPException(403, "phone_required")
         if kind == "admin" and uid not in C.ADMIN_IDS:
             raise HTTPException(403, "not_admin")
         return Ctx(uid, user, partner, courier)

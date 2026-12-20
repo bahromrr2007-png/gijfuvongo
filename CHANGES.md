@@ -7,6 +7,7 @@
 - **Mijoz ilovasi:** buyurtma sahifasi va buyurtmalar ro'yxati Telegram'ga (yoki bank ilovasidan) qaytganda darhol yangilanadi; avval taymer to'xtab qolgani uchun eski holat ko'rinib turardi.
 - **Admin:** "Hammasi" ro'yxatida to'lanmagan onlayn buyurtmalar (`AWAITING_PAYMENT`, `PAYMENT_EXPIRED`) ko'rinmaydi (README'dagi qoidaga mos). Kerak bo'lsa holat filtri bilan alohida so'raladi.
 - **Botlar:** polling xato bilan to'xtasa, 5 soniyadan so'ng qayta ishga tushadi; noto'g'ri token aniq logga yoziladi va qayta urinish takrorlanmaydi.
+- **Telefon raqami botda tasdiqlanishi shart:** mijoz botda `/start` bosgach faqat "Raqamni tasdiqlash" (kontakt ulashish) tugmasini ko'radi, ilovani ochish tugmasi raqam tasdiqlangandan keyingina chiqadi. Server ham tekshiradi (`customers.phone_verified`): tasdiqlanmagan mijozning barcha so'rovlari `403 phone_required` bilan rad etiladi (menyu tugmasi orqali ochilsa ham), ilovada esa "Botga qaytib /start bosing" ekrani chiqadi. Qo'lda yozilgan raqam hisobga olinmaydi, faqat o'z kontaktini ulashgan raqam. Eslatma: mavjud mijozlardan ham bir marta raqamni tasdiqlash so'raladi. Yangi ustun avtomatik qo'shiladi. Cache-busting: `common.js?v=40`.
 - **Matn xatosi:** parol xabarida "kamida 6 ta belgi" deyilgan, aslida server 8–64 belgini talab qiladi: to'g'rilandi.
 - Ishlatilmagan import olib tashlandi; yangi testlar qo'shildi (kech to'lovni skanerlash, rasmlar bazadan berilishi, admin ro'yxati). Cache-busting: `common.js?v=39`.
 

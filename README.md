@@ -78,6 +78,7 @@ Mijoz profili ism, telefon, manzil va GPS koordinatalarini saqlaydi. Buyurtma pa
 ## Xavfsizlik eslatmalari
 
 - Telegram `initData` imzosi har bir API so'rovida tegishli bot tokeni bilan tekshiriladi.
+- Mijoz ilovasi faqat botda telefon raqami (kontakt ulashish orqali) tasdiqlangandan keyin ishlaydi.
 - Admin panelga faqat `ADMIN_IDS` ro'yxatidagi ID'lar kira oladi.
 - Hamkor faqat o'z buyurtmalari va mahsulotlarini ko'radi; mijozning telefoni va aniq manzili hamkorga uzatilmaydi.
 - Narx backendda qayta hisoblanadi; `Idempotency-Key` takroriy buyurtmalarni kamaytiradi.

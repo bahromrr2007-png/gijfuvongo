@@ -75,9 +75,26 @@ def init_data(uid=555, token=b"123:USERTOKEN"):
 _UID = [1000]
 
 
-def client():
+class VClient(httpx.AsyncClient):
+    """Test mijozi: kirishda telefon raqami tasdiqlangan mijozni yaratadi (verified=False bo'lsa yaratmaydi)."""
+    uid = 0
+    verified = True
+
+    async def __aenter__(self):
+        if self.verified:
+            async with db.Session() as s:
+                cu = await s.get(db.Customer, self.uid) or db.Customer(tg_id=self.uid, name="T")
+                cu.phone_verified = True
+                s.add(cu)
+                await s.commit()
+        return await super().__aenter__()
+
+
+def client(verified=True):
     _UID[0] += 1  # har test yangi mijoz bilan ishlaydi (bir vaqtdagi to'lov cheklovi testlarga xalaqit bermasin)
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t", headers={"X-Init-Data": init_data(_UID[0])})
+    c = VClient(transport=httpx.ASGITransport(app=app), base_url="http://t", headers={"X-Init-Data": init_data(_UID[0])})
+    c.uid, c.verified = _UID[0], verified
+    return c
 
 
 def body(env, method="card_online"):
@@ -254,3 +271,22 @@ async def test_admin_order_list_hides_unpaid(env):
         assert cash["id"] in ids and o["id"] not in ids
         ids = {x["id"] for x in (await adm.get("/api/v1/admin/orders?status=AWAITING_PAYMENT")).json()}
         assert o["id"] in ids
+
+
+@pytest.mark.asyncio
+async def test_phone_must_be_verified_in_bot(env):
+    """Botda kontakt ulashilmaguncha ilovaning hamma so'rovlari rad etiladi; qo'lda yozilgan raqam hisobga olinmaydi."""
+    async with client(verified=False) as c:
+        r = await c.get("/api/v1/partners")
+        assert r.status_code == 403 and r.json()["detail"] == "phone_required"
+        assert (await c.post("/api/v1/orders", json=body(env, "cash"))).status_code == 403
+        async with db.Session() as s:
+            s.add(db.Customer(tg_id=c.uid, name="T", phone="+998901234567", phone_verified=False))
+            await s.commit()
+        assert (await c.get("/api/v1/partners")).status_code == 403
+        assert (await c.put("/api/v1/me", json={"phone": "+998901112233"})).status_code == 403
+        async with db.Session() as s:  # bot kontakt qabul qilgach shu bayroqni qo'yadi
+            (await s.get(db.Customer, c.uid)).phone_verified = True
+            await s.commit()
+        assert (await c.get("/api/v1/partners")).status_code == 200
+        assert (await c.post("/api/v1/orders", json=body(env, "cash"))).status_code == 200

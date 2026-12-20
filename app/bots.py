@@ -42,6 +42,14 @@ def open_kb(kind: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=BTN[kind], web_app=WebAppInfo(url=url(kind)))]])
 
 
+def contact_kb() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=False, keyboard=[[KeyboardButton(text="📱 Raqamni tasdiqlash", request_contact=True)]])
+
+
+ASK_PHONE = ("📱 Davom etish uchun telefon raqamingizni tasdiqlang.\n"
+             "👇 Pastdagi <b>«Raqamni tasdiqlash»</b> tugmasini bosing. Raqam faqat buyurtmalarni yetkazish uchun ishlatiladi.")
+
+
 def spawn(coro):
     t = asyncio.create_task(coro)
     TASKS.add(t)
@@ -84,14 +92,12 @@ def build(kind: str) -> Dispatcher:
                     cu = Customer(tg_id=uid, name=m.from_user.full_name)
                     s.add(cu)
                     await s.commit()
+            if not cu.phone_verified:  # raqam tasdiqlanmaguncha ilova tugmasi ham ko'rsatilmaydi
+                return await m.answer(f"👋 Salom, <b>{name}</b>!\n\n🍽 <b>G'ijduvon Go</b> ga xush kelibsiz.\n\n{ASK_PHONE}", reply_markup=contact_kb())
             await m.answer(
                 f"👋 Salom, <b>{name}</b>!\n\n🍽 <b>G'ijduvon Go</b> — buyurtma berish oson, yetkazish tez ⚡️\n\n"
                 "🏪 Restoran, market va dorixonalardan\n🏠 uyingizgacha olib boramiz 🛵\n\n"
                 "👇 Boshlash uchun pastdagi tugmani bosing.", reply_markup=open_kb("user"))
-            if not cu.phone:
-                await m.answer("📱 Buyurtmani tezroq rasmiylashtirish uchun telefon raqamingizni ulashing.",
-                               reply_markup=ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True,
-                                                                keyboard=[[KeyboardButton(text="📱 Telefon raqamini ulashish", request_contact=True)]]))
         elif kind == "partner":
             async with Session() as s:
                 p = await s.scalar(select(Partner).where(Partner.owner_tg_id == uid))
@@ -124,9 +130,19 @@ def build(kind: str) -> Dispatcher:
             async with Session() as s:
                 cu = await s.get(Customer, m.from_user.id) or Customer(tg_id=m.from_user.id, name=m.from_user.full_name)
                 cu.phone = "+" + m.contact.phone_number.lstrip("+")
+                cu.phone_verified = True
                 s.add(cu)
                 await s.commit()
-            await m.answer("✅ Raqam saqlandi. Rahmat! 🙌", reply_markup=ReplyKeyboardRemove())
+            await m.answer("✅ Raqamingiz tasdiqlandi. Rahmat! 🙌", reply_markup=ReplyKeyboardRemove())
+            await m.answer("🍽 <b>G'ijduvon Go</b> — buyurtma berish oson, yetkazish tez ⚡️\n\n👇 Boshlash uchun pastdagi tugmani bosing.", reply_markup=open_kb("user"))
+
+        @r.message()
+        async def other(m: Message):  # raqam tasdiqlanmaguncha boshqa xabarlarga faqat shu eslatma
+            async with Session() as s:
+                cu = await s.get(Customer, m.from_user.id)
+            if not cu or not cu.phone_verified:
+                return await m.answer(ASK_PHONE, reply_markup=contact_kb())
+            await m.answer("👇 Buyurtma berish uchun pastdagi tugmani bosing.", reply_markup=open_kb("user"))
 
     if kind == "admin":
         @r.message(Command("stats"))
