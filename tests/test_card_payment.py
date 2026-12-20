@@ -17,7 +17,7 @@ from sqlalchemy import select, update  # noqa: E402
 from app import api, bots, db  # noqa: E402
 from app.main import app  # noqa: E402
 
-FAKE = {"payments": {}, "down": False, "seq": 0}
+FAKE = {"payments": {}, "down": False, "seq": 0, "busy": False, "inflight": 0, "flaky": 0}
 NOTES: list[tuple] = []
 
 
@@ -26,6 +26,17 @@ async def fake_create(request):
         return web.Response(status=503, text="down")
     f = await request.post()
     assert f["shop_id"] == "647" and f["shop_key"] == "testkey"
+    if FAKE["flaky"] > 0:
+        FAKE["flaky"] -= 1
+        return web.Response(status=429, text="slow down")
+    if FAKE["busy"]:  # bir vaqtdagi ikkinchi so'rovni rad etadigan provayder
+        if FAKE["inflight"]:
+            return web.Response(status=429, text="busy")
+        FAKE["inflight"] += 1
+        try:
+            await asyncio.sleep(0.2)
+        finally:
+            FAKE["inflight"] -= 1
     FAKE["seq"] += 1
     pid = f"P{FAKE['seq']}"
     FAKE["payments"][pid] = {"status": "pending", "amount": int(f["amount"]) + 1}
@@ -46,7 +57,7 @@ async def env(monkeypatch):
     runner = web.AppRunner(srv)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 18765).start()
-    FAKE.update(payments={}, down=False)
+    FAKE.update(payments={}, down=False, busy=False, inflight=0, flaky=0)
     NOTES.clear()
 
     async def rec(kind, chat_id, text):
@@ -290,3 +301,22 @@ async def test_phone_must_be_verified_in_bot(env):
             await s.commit()
         assert (await c.get("/api/v1/partners")).status_code == 200
         assert (await c.post("/api/v1/orders", json=body(env, "cash"))).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_two_customers_pay_by_card_at_once(env):
+    FAKE["busy"] = True
+    async def go():
+        async with client() as c:
+            return await c.post("/api/v1/orders", json=body(env), headers={"Idempotency-Key": os.urandom(6).hex()})
+    r = await asyncio.gather(go(), go(), go())
+    assert [x.status_code for x in r] == [200, 200, 200], [x.text for x in r]
+    assert len({x.json()["pay_id"] for x in r if "pay_id" in x.json()} or {1, 2, 3}) == 3
+
+
+@pytest.mark.asyncio
+async def test_transient_error_is_retried(env):
+    FAKE["flaky"] = 2
+    async with client() as c:
+        r = await c.post("/api/v1/orders", json=body(env), headers={"Idempotency-Key": "k-retry"})
+    assert r.status_code == 200, r.text

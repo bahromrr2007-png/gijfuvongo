@@ -9,6 +9,7 @@ Rasmiy hujjat bilan farq chiqsa, faqat shu fayldagi `_pick(...)` kalit ro'yxatla
 moslang. `python -m scripts.hamyon_probe` haqiqiy javobni ko'rsatadi.
 Maxfiy shop_key hech qachon logga yozilmaydi.
 """
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -25,7 +26,21 @@ CANCEL_WORDS = {"cancel", "canceled", "cancelled", "failed", "fail", "expired", 
 
 
 class HamyonError(Exception):
-    pass
+    def __init__(self, code: str, detail: str = ""):
+        super().__init__(code)
+        self.code, self.detail = code, detail
+
+    def retryable(self) -> bool:
+        c = self.code
+        return c.startswith("network:") or c == "bad_response" or c in {"http_408", "http_409", "http_423", "http_425", "http_429"} \
+            or (c.startswith("http_5"))
+
+
+# Bir vaqtda ikki mijoz karta tanlasa, HamyonAPI ayni paytdagi so'rovlarni (ayniqsa bir xil summani) rad etishi mumkin.
+# Shuning uchun /payment/create chaqiruvlari navbat bilan ketadi va vaqtinchalik xatoda qayta uriniladi.
+_CREATE_LOCK = asyncio.Lock()
+RETRY_DELAYS = (0.0, 0.8, 1.8)
+SPACING = 0.25
 
 
 @dataclass
@@ -90,7 +105,7 @@ async def _call(method: str, path: str, params: dict) -> dict:
         raise HamyonError(f"network:{type(e).__name__}") from e
     if status >= 400 or not isinstance(body, dict):
         log.warning("HamyonAPI %s %s -> HTTP %s: %s", method, path, status, text[:200])
-        raise HamyonError(f"http_{status}")
+        raise HamyonError(f"http_{status}", text[:200])
     return body
 
 
@@ -100,6 +115,25 @@ def _auth(extra: dict) -> dict:
 
 async def create_payment(order_ref: str, amount: int) -> Created:
     """Yangi to'lov ochadi. amount — so'mda (butun). order_ref — bizning buyurtma belgimiz."""
+    async with _CREATE_LOCK:
+        last: HamyonError | None = None
+        for delay in RETRY_DELAYS:
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                created = await _create_once(order_ref, amount)
+                await asyncio.sleep(SPACING)
+                return created
+            except HamyonError as e:
+                last = e
+                log.warning("HamyonAPI create %s: %s %s", order_ref, e.code, e.detail)
+                if not e.retryable():
+                    break
+        assert last is not None
+        raise last
+
+
+async def _create_once(order_ref: str, amount: int) -> Created:
     body = await _call("POST", "/payment/create", _auth({"amount": int(amount), "order_id": order_ref}))
     d = _flat(body)
     pid = _pick(d, "payment_id", "id", "paymentId", "transaction_id")
@@ -107,7 +141,7 @@ async def create_payment(order_ref: str, amount: int) -> Created:
     amt = _int(_pick(d, "amount", "pay_amount", "total", "sum"))
     if not pid or not card or not amt:
         log.warning("HamyonAPI create: kutilmagan javob kalitlari: %s", sorted(d.keys()))
-        raise HamyonError("bad_response")
+        raise HamyonError("bad_response", str(sorted(d.keys())))
     win = _int(_pick(d, "expires_in", "ttl", "timeout", "expire_seconds", "lifetime")) or C.HAMYON_PAY_WINDOW
     if win > 3600:  # ehtimol millisekund
         win //= 1000

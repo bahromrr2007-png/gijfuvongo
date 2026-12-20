@@ -496,6 +496,9 @@ async def _fail_card_order(s, o: Order, note: str):
     await s.commit()
 
 
+_PAY_ALERT_AT = 0.0
+
+
 async def _open_card_payment(s, o: Order):
     """HamyonAPI'da to'lov ochadi va karta/summa ma'lumotini buyurtmaga yozadi. Hamkorga hali xabar yuborilmaydi."""
     try:
@@ -504,7 +507,11 @@ async def _open_card_payment(s, o: Order):
         if not o.grand_total <= pay.amount <= o.grand_total + 500:
             raise hamyon.HamyonError(f"amount_mismatch:{pay.amount}")
     except hamyon.HamyonError as e:
-        log.error("order %s: to'lov ochilmadi: %s", o.id, e)
+        log.error("order %s: to'lov ochilmadi: %s %s", o.id, e, getattr(e, "detail", ""))
+        global _PAY_ALERT_AT
+        if time.time() - _PAY_ALERT_AT > 300:  # adminni spamlamaslik: 5 daqiqada 1 ta
+            _PAY_ALERT_AT = time.time()
+            alert_admins(f"⚠️ Karta to'lovi ochilmadi (buyurtma #{o.id}): {e} {getattr(e, 'detail', '')}"[:400])
         await _fail_card_order(s, o, "To'lov ochilmadi")
         raise HTTPException(502, "payment_unavailable")
     o.pay_id, o.pay_card, o.pay_amount = pay.payment_id, pay.card, pay.amount

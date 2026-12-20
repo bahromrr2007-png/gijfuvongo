@@ -1,5 +1,11 @@
 # O'zgarishlar va tuzatishlar
 
+
+## v13 — Bir vaqtda ikki kishi karta bilan to'lasa
+- `hamyon.create_payment`: so'rovlar navbat bilan (lock) ketadi, orasida 0.25 s; vaqtinchalik xatoda (tarmoq, 408/409/423/425/429/5xx, noto'g'ri javob) 3 martagacha qayta uriniladi.
+- Xato tafsiloti (`HamyonError.detail`) logga yoziladi; to'lov ochilmasa adminga sababi bilan xabar boradi (5 daqiqada 1 ta).
+- Testlar: 3 ta bir vaqtdagi to'lov, vaqtinchalik 429 qayta urinish.
+
 ## v12: rasmlarni tekshirish
 
 - Admin → Sozlama → "Rasmlarni tekshirish": serverda topilmaydigan (hosting qayta ishga tushganda o'chib ketgan eski) hamkor va mahsulot rasmlarini ro'yxatlaydi, bosilsa tegishli bo'limga o'tadi, rasmni qayta yuklash mumkin. `GET /admin/image-check`.
