@@ -2,7 +2,7 @@ import asyncio, html, logging
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
+from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter, TelegramUnauthorizedError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, MenuButtonWebApp,
                            Message, ReplyKeyboardMarkup, ReplyKeyboardRemove, WebAppInfo)
@@ -170,9 +170,25 @@ async def run_bot(kind: str, token: str):
         await bot.set_my_description(DESC[kind])
         if C.WEBAPP_URL.startswith("https://"):
             await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text=MENU[kind], web_app=WebAppInfo(url=url(kind))))
+    except TelegramUnauthorizedError:
+        log.error("%s bot tokeni noto'g'ri: bot ishga tushmadi", kind)
+        REG.pop(kind, None)
+        await bot.session.close()
+        return
     except Exception:
         log.exception("bot setup failed: %s", kind)
-    await build(kind).start_polling(bot, handle_signals=False)
+    while True:  # tarmoq uzilishi kabi xatolarda bot jimgina to'xtab qolmasin
+        try:
+            await build(kind).start_polling(bot, handle_signals=False)
+            return
+        except asyncio.CancelledError:
+            raise
+        except TelegramUnauthorizedError:
+            log.error("%s bot tokeni noto'g'ri: polling to'xtadi", kind)
+            return
+        except Exception:
+            log.exception("%s bot polling yiqildi, 5 soniyadan so'ng qayta ishga tushadi", kind)
+            await asyncio.sleep(5)
 
 
 def start_bots():

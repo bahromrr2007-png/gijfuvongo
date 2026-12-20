@@ -5,6 +5,8 @@ import os
 import re
 from pathlib import Path
 
+from .db import Session, Upload
+
 UPLOAD_DIR = Path(__file__).parent.parent / "web" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -36,8 +38,9 @@ async def save_base64_image(base64_data: str, prefix: str = "img") -> str:
 
     safe_prefix = re.sub(r"[^a-zA-Z0-9_-]", "_", str(prefix))[:40] or "img"
     filename = f"{safe_prefix}_{os.urandom(8).hex()}.{extension}"
-    filepath = UPLOAD_DIR / filename
-    filepath.write_bytes(raw)
+    async with Session() as s:
+        s.add(Upload(name=filename, mime=mime, data=raw))
+        await s.commit()
     return f"/static/uploads/{filename}"
 
 
@@ -48,6 +51,11 @@ async def delete_image(url: str):
     filename = url.rsplit("/", 1)[-1]
     if not filename or Path(filename).name != filename:
         return
-    filepath = UPLOAD_DIR / filename
+    async with Session() as s:
+        row = await s.get(Upload, filename)
+        if row:
+            await s.delete(row)
+            await s.commit()
+    filepath = UPLOAD_DIR / filename  # eski (diskda saqlangan) rasmlar
     if filepath.is_file():
         filepath.unlink()

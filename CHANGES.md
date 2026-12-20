@@ -1,5 +1,15 @@
 # O'zgarishlar va tuzatishlar
 
+## v10: umumiy kod tekshiruvi va tuzatishlar
+
+- **Rasmlar endi bazada saqlanadi** (`uploads` jadvali) va `/static/uploads/...` orqali beriladi. Render kabi hosting'larda fayl tizimi har deploy/qayta ishga tushishda tozalanadi, shuning uchun mahsulot rasmlari 404 qaytarardi. Eski diskdagi rasmlar ham ishlashda davom etadi. Yangi jadval ilova ishga tushganda avtomatik yaratiladi. Eslatma: avval yo'qolgan rasmlarni admin paneldan qayta yuklash kerak.
+- **Kech kelgan to'lov callback'siz ham topiladi:** `payment_watcher` har ~2 daqiqada oxirgi 45 daqiqadagi bekor bo'lgan (`PAYMENT_EXPIRED`) buyurtmalarni HamyonAPI'dan tekshiradi va pul tushgan bo'lsa adminga xabar beradi (avval faqat callback kelganda).
+- **Mijoz ilovasi:** buyurtma sahifasi va buyurtmalar ro'yxati Telegram'ga (yoki bank ilovasidan) qaytganda darhol yangilanadi; avval taymer to'xtab qolgani uchun eski holat ko'rinib turardi.
+- **Admin:** "Hammasi" ro'yxatida to'lanmagan onlayn buyurtmalar (`AWAITING_PAYMENT`, `PAYMENT_EXPIRED`) ko'rinmaydi (README'dagi qoidaga mos). Kerak bo'lsa holat filtri bilan alohida so'raladi.
+- **Botlar:** polling xato bilan to'xtasa, 5 soniyadan so'ng qayta ishga tushadi; noto'g'ri token aniq logga yoziladi va qayta urinish takrorlanmaydi.
+- **Matn xatosi:** parol xabarida "kamida 6 ta belgi" deyilgan, aslida server 8–64 belgini talab qiladi: to'g'rilandi.
+- Ishlatilmagan import olib tashlandi; yangi testlar qo'shildi (kech to'lovni skanerlash, rasmlar bazadan berilishi, admin ro'yxati). Cache-busting: `common.js?v=39`.
+
 ## v9: karta bilan onlayn to'lov (HamyonAPI)
 
 - **Yangi to'lov turi `card_online`:** mijoz checkout'da "Naqd" yoki "Karta bilan onlayn" tanlaydi. Karta tanlansa buyurtma `AWAITING_PAYMENT` holatida yaratiladi, ilova karta raqami, **aniq summa** va taymerni ko'rsatadi. HamyonAPI band summa uchun 1-100 so'm qo'shishi mumkin, shuning uchun har doim ko'rsatilgan summani o'tkazish kerak.

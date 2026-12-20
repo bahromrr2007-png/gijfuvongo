@@ -142,7 +142,7 @@ const ERR = {
   customer_not_found: "Mijoz topilmadi", bad_hours: "Ish vaqtini SS:DD ko'rinishida kiriting (masalan 09:00)",
   admin_only: "Buni faqat administrator o'zgartira oladi", bad_login: "Login yoki parol noto'g'ri",
   location_required: "Yetkazish narxi uchun joylashuvni (GPS) aniqlang", too_many_orders: "Juda ko'p buyurtma. Birozdan so'ng urinib ko'ring", too_many_requests: "Juda tez-tez so'rov. Birozdan so'ng urinib ko'ring", conflict: "Qayta urinib ko'ring", payload_too_large: "Fayl juda katta", bad_kind: "Tur noto'g'ri", too_many_attempts: "Juda ko'p urinish. 10 daqiqadan so'ng qayta urinib ko'ring", bad_login_format: "Login 3-30 ta belgi: lotin harflari, raqam, nuqta, tag chiziq",
-  bad_password: "Parol kamida 6 ta belgidan iborat bo'lsin",
+  bad_password: "Parol 8 dan 64 tagacha belgidan iborat bo'lsin",
   card_unavailable: "Karta bilan to'lov hozir mavjud emas. Naqd to'lovni tanlang", payment_pending: "Avval oldingi to'lovni yakunlang yoki Buyurtmalar bo'limida bekor qiling",
   payment_unavailable: "To'lovni ochib bo'lmadi. Birozdan so'ng qayta urinib ko'ring yoki naqd to'lovni tanlang",
 };

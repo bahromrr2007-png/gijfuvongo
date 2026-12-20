@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import bots, config as C, hamyon
 from .db import (AuditLog, AuthToken, Courier, Customer, Order, OrderItem, Partner, Product, Session, Setting, StatusHistory, Zone, now)
 from .security import hash_password, new_token, token_hash, validate_init_data, verify_password
-from .services import UNPAID_STATES, uz_now, calc_fee, TRANSITIONS, day_start, hours_ok, money, partner_open, period_orders, series, summarize
+from .services import UNPAID_STATES, uz_now, calc_fee, TRANSITIONS, day_start, money, partner_open, period_orders, series, summarize
 
 router = APIRouter(prefix="/api/v1")
 log = logging.getLogger("payments")
@@ -574,9 +574,36 @@ async def _late_payment_check(oid: int):
                      f"Mijozga pulni qaytaring yoki buyurtmani qayta rasmiylashtiring. To'lov ID: <code>{html.escape(pay_id)}</code>")
 
 
+LATE_WINDOW = timedelta(minutes=45)  # muddati o'tgan buyurtma uchun kech kelgan pulni shuncha vaqt kuzatamiz
+LATE_EVERY = 8  # payment_watcher tsikllarida (8 x 15 s = 2 daqiqa)
+
+
+async def late_payment_scan():
+    """Callback kelmasa ham, bekor bo'lgan buyurtmaga pul tushgan bo'lsa adminga bildiradi."""
+    async with Session() as s:
+        ids = (await s.scalars(select(Order.id).where(
+            Order.status == "PAYMENT_EXPIRED", Order.pay_id.is_not(None), Order.created_at > now() - LATE_WINDOW)
+            .order_by(Order.id.desc()).limit(20))).all()
+    for oid in ids:
+        if (oid, "late") not in _ALERTED:
+            try:
+                await _late_payment_check(oid)
+            except Exception:
+                log.exception("order %s: kech to'lovni tekshirishda xato", oid)
+
+
 async def payment_watcher():
     """Callback yetib bormasa ham to'lovlar tekshirilib, muddati o'tganlari bekor qilinadi."""
+    tick = 0
     while True:
+        tick += 1
+        if tick % LATE_EVERY == 0:
+            try:
+                await late_payment_scan()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("late_payment_scan xatosi")
         try:
             async with Session() as s:
                 ids = (await s.scalars(select(Order.id).where(Order.status == "AWAITING_PAYMENT").order_by(Order.id).limit(100))).all()
@@ -1009,6 +1036,8 @@ async def a_orders(status: str = "", q: str = "", partner_id: str = "", c: Ctx =
     stmt = select(Order).order_by(Order.id.desc()).limit(150)
     if status:
         stmt = stmt.where(Order.status.in_(status.split(",")))
+    else:  # to'lanmagan onlayn buyurtmalar (va ochilmagan urinishlar) umumiy ro'yxatni to'ldirmasin
+        stmt = stmt.where(Order.status.not_in(UNPAID_STATES))
     if partner_id.isdigit():
         stmt = stmt.where(Order.partner_id == int(partner_id))
     q = q.strip().lstrip("#")

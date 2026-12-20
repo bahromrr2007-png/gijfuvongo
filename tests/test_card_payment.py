@@ -8,7 +8,7 @@ from aiohttp import web
 
 TMP = tempfile.mkdtemp()
 os.environ.update({
-    "DATABASE_URL": f"sqlite+aiosqlite:///{TMP}/t.db", "USER_BOT_TOKEN": "123:USERTOKEN", "ADMIN_IDS": "999",
+    "DATABASE_URL": f"sqlite+aiosqlite:///{TMP}/t.db", "USER_BOT_TOKEN": "123:USERTOKEN", "ADMIN_BOT_TOKEN": "456:ADMINTOKEN", "ADMIN_IDS": "999",
     "HAMYON_SHOP_ID": "647", "HAMYON_SHOP_KEY": "testkey", "HAMYON_BASE_URL": "http://127.0.0.1:18765", "SEED_DEMO": "1",
 })
 
@@ -64,10 +64,10 @@ async def env(monkeypatch):
     await runner.cleanup()
 
 
-def init_data(uid=555):
+def init_data(uid=555, token=b"123:USERTOKEN"):
     data = {"user": json.dumps({"id": uid, "first_name": "T"}), "auth_date": str(int(time.time()))}
     check = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
-    secret = hmac.new(b"WebAppData", b"123:USERTOKEN", hashlib.sha256).digest()
+    secret = hmac.new(b"WebAppData", token, hashlib.sha256).digest()
     data["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     return urlencode(data)
 
@@ -203,3 +203,54 @@ async def test_failed_provider_attempts_do_not_hit_rate_limit(env):
             assert (await c.post("/api/v1/orders", json=body(env))).status_code == 502
         FAKE["down"] = False
         assert (await c.post("/api/v1/orders", json=body(env))).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_late_payment_scan_without_callback(env):
+    """Callback umuman kelmasa ham, bekor bo'lgan buyurtmaga tushgan pul adminga bildiriladi."""
+    async with client() as c:
+        o = (await c.post("/api/v1/orders", json=body(env))).json()
+        pid = f"P{FAKE['seq']}"
+        async with db.Session() as s:
+            await s.execute(update(db.Order).where(db.Order.id == o["id"]).values(pay_expires=db.now() - timedelta(minutes=3)))
+            await s.commit()
+        assert await api.settle_payment(o["id"]) == "PAYMENT_EXPIRED"
+        api._ALERTED.discard((o["id"], "late"))
+        NOTES.clear()
+        await api.late_payment_scan()  # hali to'lanmagan: sukut
+        await flush()
+        assert not [n for n in NOTES if n[0] == "admin"]
+        FAKE["payments"][pid]["status"] = "paid"
+        await api.late_payment_scan()
+        await flush()
+        assert [n for n in NOTES if n[0] == "admin" and "kech keldi" in n[2]]
+
+
+@pytest.mark.asyncio
+async def test_uploads_live_in_database(env):
+    """Rasm bazada saqlanadi va /static/uploads/ orqali beriladi (hosting qayta ishga tushsa ham yo'qolmaydi)."""
+    import base64
+    from app import upload
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+    url = await upload.save_base64_image("data:image/png;base64," + base64.b64encode(png).decode(), "test")
+    async with client() as c:
+        r = await c.get(url)
+        assert r.status_code == 200 and r.content == png and r.headers["content-type"] == "image/png"
+        assert (await c.get("/static/uploads/..%2Fapp%2Fdb.py")).status_code == 404
+        assert (await c.get("/static/uploads/nomavjud_123.png")).status_code == 404
+        await upload.delete_image(url)
+        assert (await c.get(url)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_admin_order_list_hides_unpaid(env):
+    async with client() as c:
+        o = (await c.post("/api/v1/orders", json=body(env))).json()
+        cash = (await c.post("/api/v1/orders", json=body(env, "cash"))).json()
+    adm = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t",
+                            headers={"X-Init-Data": init_data(999, b"456:ADMINTOKEN")})
+    async with adm:
+        ids = {x["id"] for x in (await adm.get("/api/v1/admin/orders")).json()}
+        assert cash["id"] in ids and o["id"] not in ids
+        ids = {x["id"] for x in (await adm.get("/api/v1/admin/orders?status=AWAITING_PAYMENT")).json()}
+        assert o["id"] in ids

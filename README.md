@@ -40,7 +40,7 @@ docker compose run --rm -v "$PWD/gijduvon.db:/srv/gijduvon.db" app \
 python -m scripts.sqlite_to_postgres --sqlite ./gijduvon.db --pg postgresql://gijduvon:PAROL@localhost:5432/gijduvon
 ```
 
-Skript jadvallarni yaratadi, ma'lumotni tashqi kalit tartibida ko'chiradi, ID ketma-ketliklarini tiklaydi va qatorlar sonini solishtiradi. Maqsad bazada ma'lumot bo'lsa to'xtaydi; qayta ko'chirish uchun `--wipe` bering. Yuklangan rasmlar (`web/uploads`) bazada emas, shuning uchun ularni alohida nusxalang.
+Skript jadvallarni yaratadi, ma'lumotni tashqi kalit tartibida ko'chiradi, ID ketma-ketliklarini tiklaydi va qatorlar sonini solishtiradi. Maqsad bazada ma'lumot bo'lsa to'xtaydi; qayta ko'chirish uchun `--wipe` bering. Eski `web/uploads` papkasidagi rasmlar bazaga ko'chmaydi (yangi yuklanganlar bazada saqlanadi), ularni alohida nusxalang.
 
 ## Zaxira nusxa
 
@@ -73,7 +73,7 @@ Qo'shimcha yakuniy holatlar: `REJECTED`, `CANCELLED`, `DELIVERY_FAILED`, `REFUND
 
 ## Profil va fayllar
 
-Mijoz profili ism, telefon, manzil va GPS koordinatalarini saqlaydi. Buyurtma paytidagi manzil ham profilning keyingi buyurtmalar uchun standart manzili sifatida yangilanadi. Rasmlar PNG, JPEG yoki WebP formatida, 5 MB gacha qabul qilinadi.
+Mijoz profili ism, telefon, manzil va GPS koordinatalarini saqlaydi. Buyurtma paytidagi manzil ham profilning keyingi buyurtmalar uchun standart manzili sifatida yangilanadi. Rasmlar PNG, JPEG yoki WebP formatida, 5 MB gacha qabul qilinadi va bazada (`uploads` jadvali) saqlanadi, shuning uchun hosting qayta ishga tushsa ham yo'qolmaydi.
 
 ## Xavfsizlik eslatmalari
 
